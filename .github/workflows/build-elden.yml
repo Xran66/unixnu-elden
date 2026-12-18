@@ -148,6 +148,7 @@ jobs:
           export UNIXNU_ELDEN_AES_DONOR="$GITHUB_WORKSPACE/inputs/kernelcache/kernelcache.im4p.decompressed"
           export ELDEN_DRIVERS_DIR="$GITHUB_WORKSPACE/src/drivers"
           export ELDEN_FW_DIR="$GITHUB_WORKSPACE/inputs/firmware"
+          export ELDEN_GENI_SPI_DIR="$(ls -d "$GITHUB_WORKSPACE"/out/elden/ipados-*/elden-ufs_ipados27_display/tree/drivers/QcomGeniSpi | head -1)"
           ./unixnu build kernel --skip-prelink \
             --os ipados-27.2.1-24B156 \
             -D "$GITHUB_WORKSPACE/artifacts/24b156/home/board" \
