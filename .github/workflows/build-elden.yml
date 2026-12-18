@@ -159,12 +159,33 @@ jobs:
             --local-module "GopFramebuffer=$GITHUB_WORKSPACE/staged/gop-framebuffer" \
             2>&1 | tee "$GITHUB_WORKSPACE/kernel-build.log"
 
+      - name: Prelink kernel (55-kext fileset + FairPlayIOKit)
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/unixnu"
+          export UNIXNU_ELDEN_AES_DONOR="$GITHUB_WORKSPACE/inputs/kernelcache/kernelcache.im4p.decompressed"
+          export ELDEN_DRIVERS_DIR="$GITHUB_WORKSPACE/src/drivers"
+          export ELDEN_FW_DIR="$GITHUB_WORKSPACE/inputs/firmware"
+          ./unixnu prelink \
+            --os ipados-27.2.1-24B156 \
+            -D "$GITHUB_WORKSPACE/artifacts/24b156/home/board" \
+            --kernelcache "$GITHUB_WORKSPACE/inputs/kernelcache/kernelcache.im4p.decompressed" \
+            --local-module "ArmCpu=$GITHUB_WORKSPACE/src/drivers/armcpu" \
+            --local-module "ShengUfs=$GITHUB_WORKSPACE/src/drivers/ufs" \
+            --local-module "ArmDTPlatform=$GITHUB_WORKSPACE/src/drivers/battery/ArmDTPlatform" \
+            --local-module "SoftwareAES=$GITHUB_WORKSPACE/src/drivers/software-aes" \
+            --local-module "XnuPrelink=$GITHUB_WORKSPACE/src/kits/XnuPrelink" \
+            --local-module "GopFramebuffer=$GITHUB_WORKSPACE/staged/gop-framebuffer" \
+            2>&1 | tee "$GITHUB_WORKSPACE/prelink.log"
+
       - name: Upload kernel binary
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: kernel-macho
-          path: out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/kernel/kernel.macho
+          path: |
+            out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/kernel/kernel.macho
+            out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/kernel/kernel.json
           if-no-files-found: error
 
       - name: Collect logs
