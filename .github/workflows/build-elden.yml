@@ -159,6 +159,14 @@ jobs:
             --local-module "GopFramebuffer=$GITHUB_WORKSPACE/staged/gop-framebuffer" \
             2>&1 | tee "$GITHUB_WORKSPACE/kernel-build.log"
 
+      - name: Upload kernel binary
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-macho
+          path: out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/kernel/kernel.macho
+          if-no-files-found: error
+
       - name: Collect logs
         if: always()
         uses: actions/upload-artifact@v4
