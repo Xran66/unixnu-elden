@@ -121,6 +121,14 @@ cp -f "$FGPU"/mesa-patches/*.patch "$PUB/patches/mesa/"
 #  build-adreno-metal-plugin.py expects: ROOT/drivers/GopFramebuffer/NativeGOPFlipWire.h)
 cp -f "$FORK/drivers/adreno830/NativeGOPFlipWire.h" "$PUB/drivers/GopFramebuffer/NativeGOPFlipWire.h"
 
+# The fork's R42 Mesa patches (tu_knl_darwin.cc) use the A830 ABI additions
+# (NativeAdrenoAbiStatusPage / SurfaceAssociation / StatusPage magic ...). The
+# base Adreno740 submodule's NativeAdrenoABI.h is the older A740 ABI and lacks
+# them, so the Turnip build fails with "unknown type name". The fork's
+# NativeAdrenoABI.h is self-contained (only <stdint.h>) and is a drop-in for the
+# -Dtu-darwin-abi-dir=ROOT/drivers/Adreno740 include.
+cp -f "$FORK/drivers/adreno830/NativeAdrenoABI.h" "$PUB/drivers/Adreno740/NativeAdrenoABI.h"
+
 # ---------------------------------------------------------------------------
 # 3. Fetch pinned translator (metal2vulkan) source for the Rust bridge.
 #    build-adreno-metal-bridge.py applies the recorded 0063..0132 patch chain
