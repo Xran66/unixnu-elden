@@ -8,11 +8,6 @@
  * native_adreno_tl_count in BootLogDefaults. GPU telemetry provider is optional. */
 __attribute__((weak, visibility("hidden"))) volatile uint64_t (*native_adreno_tl)[8];
 
-__attribute__((weak, visibility("hidden"))) int EldenWifiSmmu4KAuditDeclaredContext(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int EldenWifiSmmu4KBindTableMemory(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int EldenWifiSmmu4KBuild(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int EldenWifiSmmu4KProgramDisabledContext(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int EldenWifiSmmu4KSyncContextTlb(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int armcpu_gic_clear_pending(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int armcpu_psci_idle_control(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int armcpu_sleep_psci_control(void) { return -1; }
@@ -34,15 +29,6 @@ __attribute__((weak, visibility("hidden"))) int elden_pwr_arbiter_can_arm_sleep_
 __attribute__((weak, visibility("hidden"))) int elden_pwr_arbiter_register_backend(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int elden_pwr_arbiter_release(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int elden_pwr_arbiter_snapshot(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wcn_bt_acquire(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wcn_bt_stop(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wifi_dump_wake_pins(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wifi_pm_command(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wifi_probe(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wifi_s2idle_arm_irq(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wifi_s2idle_can_wake(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wifi_s2idle_poll_pending(void) { return -1; }
-__attribute__((weak, visibility("hidden"))) int elden_wifi_system_sleep(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int ml_static_mfree_prepare(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int native_aks_per_user_not_found(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int native_gpu_role_thread(void) { return -1; }
@@ -76,7 +62,6 @@ __attribute__((weak, visibility("hidden"))) volatile uint64_t cs_native4k_digest
 __attribute__((weak, visibility("hidden"))) volatile uint64_t cs_native4k_digest_cpu[32];
 __attribute__((weak, visibility("hidden"))) volatile uint64_t cs_native4k_digest_wall[32];
 __attribute__((weak, visibility("hidden"))) volatile uint64_t cs_native4k_record_ticks[32];
-__attribute__((weak, visibility("hidden"))) volatile uint64_t elden_wifi_stats[32];
 __attribute__((weak, visibility("hidden"))) volatile uint64_t native_adreno_bo_hook[32];
 __attribute__((weak, visibility("hidden"))) volatile uint64_t native_adreno_tl_cap[32];
 __attribute__((weak, visibility("hidden"))) volatile uint64_t native_aes_bad_requests[32];
@@ -148,3 +133,31 @@ __attribute__((weak, visibility("hidden"))) volatile uint64_t vt_paravirt_messag
 __attribute__((weak, visibility("hidden"))) volatile uint64_t vt_paravirt_opens[32];
 __attribute__((weak, visibility("hidden"))) volatile uint64_t vt_paravirt_refused[32];
 __attribute__((weak, visibility("hidden"))) volatile uint64_t vt_paravirt_stage[32];
+
+/* TEMP (WiFi last): Ath12kWifi station runtime archive is not built yet. */
+__attribute__((weak, visibility("hidden"))) int nw_wifi_awdl_probe_set(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_bss_count(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_bss_get(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_control_attach(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_control_detach(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_control_receive(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_control_transport_set(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_control_writable(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_irq_mode(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_irq_pending(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_last_wow_reason(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_platform_shutdown(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_pm_config(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_pm_resume(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_pm_stats(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_pm_suspend(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_scan(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_set_events(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_set_ipv4(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_set_platform(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_set_power_save(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_set_screen_off(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_start(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_status_get(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_step(void) { return -1; }
+__attribute__((weak, visibility("hidden"))) int nw_wifi_wait_ms(void) { return -1; }
