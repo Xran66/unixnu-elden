@@ -1,0 +1,130 @@
+name: Build UniXNU-Elden
+
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Build steps to run"
+        type: choice
+        default: kernel
+        options:
+          - kernel
+          - kernel-prelink
+          - all
+
+permissions:
+  contents: read
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  HOMEBREW_NO_ENV_HINTS: 1
+
+jobs:
+  kernel:
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      UNIXNU_OUT: ${{ github.workspace }}/out
+      XNU_KERNEL_CONFIG: RELEASE
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Host tools
+        run: |
+          brew install llvm lld mtools dtc cmake ninja pkgconf bison unifdef zstd openssl@3 glslang
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+
+      - name: Toolchain report
+        run: |
+          set +e
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          clang --version | head -1
+          "$(brew --prefix llvm)/bin/clang" --version | head -1
+          ls /Applications/Xcode_27.2.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld-classic
+          for t in git make clang cmake ninja pkg-config bison unifdef ld.lld mformat mcopy dtc zstd; do
+            printf '%-12s %s\n' "$t" "$(command -v "$t" || echo MISSING)"
+          done
+          exit 0
+
+      - name: Clone UniXNU and apply the 24B156 harness delta
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          git clone --quiet https://github.com/UniXNU/UniXNU.git unixnu
+          cd unixnu
+          git checkout --quiet 563595abedfdfa413ad583b66b6176d82007e633
+          git submodule update --init --recursive --quiet
+          git apply "$GITHUB_WORKSPACE/src/xnu-patches/unixnu-harness/unixnu-24b156-harness.patch"
+          cp -R "$GITHUB_WORKSPACE/src/xnu-patches/unixnu-harness/profiles/os/ipados-27.2.1-24B156" profiles/os/
+          mkdir -p scripts/policies
+          cp -R "$GITHUB_WORKSPACE/src/xnu-patches/unixnu-harness/scripts/policies/ipados-27.2.1-24B156" scripts/policies/
+          ls profiles/os/ipados-27.2.1-24B156
+
+      - name: Inputs (kernelcache + vendor firmware)
+        env:
+          INPUTS_TOKEN: ${{ secrets.INPUTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/inputs/kernelcache" "$GITHUB_WORKSPACE/inputs/fw"
+          cd "$GITHUB_WORKSPACE/inputs"
+          curl -fsSL --retry 3 -H "Authorization: Bearer $INPUTS_TOKEN" \
+            -o kernelcache/kernelcache.im4p.decompressed \
+            "https://github.com/Xran66/unixnu-elden-inputs/releases/download/inputs-v1/kernelcache.im4p.decompressed"
+          curl -fsSL --retry 3 -H "Authorization: Bearer $INPUTS_TOKEN" \
+            -o fw.tar.gz \
+            "https://github.com/Xran66/unixnu-elden-inputs/releases/download/inputs-v1/firmware.tar.gz"
+          tar xzf fw.tar.gz
+          ls -la kernelcache fw
+          sha256sum kernelcache/kernelcache.im4p.decompressed
+
+      - name: Stage board
+        run: bash src/tools/ci/stage-board.sh
+
+      - name: defconfig
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/unixnu"
+          ./unixnu defconfig elden-ufs_ipados27_display_defconfig \
+            --os ipados-27.2.1-24B156 \
+            -D "$GITHUB_WORKSPACE/artifacts/24b156/home/board" \
+            --local-module "ArmCpu=$GITHUB_WORKSPACE/src/drivers/armcpu" \
+            --local-module "ShengUfs=$GITHUB_WORKSPACE/src/drivers/ufs" \
+            --local-module "ArmDTPlatform=$GITHUB_WORKSPACE/src/drivers/battery/ArmDTPlatform" \
+            --local-module "SoftwareAES=$GITHUB_WORKSPACE/src/drivers/software-aes" \
+            --local-module "XnuPrelink=$GITHUB_WORKSPACE/src/kits/XnuPrelink" \
+            2>&1 | tee "$GITHUB_WORKSPACE/defconfig.log"
+
+      - name: Build kernel
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/unixnu"
+          export UNIXNU_ELDEN_AES_DONOR="$GITHUB_WORKSPACE/inputs/kernelcache/kernelcache.im4p.decompressed"
+          export ELDEN_DRIVERS_DIR="$GITHUB_WORKSPACE/src/drivers"
+          ./unixnu build kernel --skip-prelink \
+            --os ipados-27.2.1-24B156 \
+            -D "$GITHUB_WORKSPACE/artifacts/24b156/home/board" \
+            --local-module "ArmCpu=$GITHUB_WORKSPACE/src/drivers/armcpu" \
+            --local-module "ShengUfs=$GITHUB_WORKSPACE/src/drivers/ufs" \
+            --local-module "ArmDTPlatform=$GITHUB_WORKSPACE/src/drivers/battery/ArmDTPlatform" \
+            --local-module "SoftwareAES=$GITHUB_WORKSPACE/src/drivers/software-aes" \
+            --local-module "XnuPrelink=$GITHUB_WORKSPACE/src/kits/XnuPrelink" \
+            2>&1 | tee "$GITHUB_WORKSPACE/kernel-build.log"
+
+      - name: Collect logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-logs
+          path: |
+            defconfig.log
+            kernel-build.log
+            out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/logs/**
+            out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/.config
+          if-no-files-found: ignore
