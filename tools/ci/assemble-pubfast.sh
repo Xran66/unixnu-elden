@@ -108,7 +108,10 @@ python3 -c "
 import json,subprocess,sys
 pins=json.load(open('$PUB/scripts/data/adreno-compiler-inputs.json'))
 dirs=pins['mesa']['sparse_directories']
-subprocess.run(['git','-C','$MESA','sparse-checkout','init','--no-cone'],check=True)
+# Cone mode (the default) always includes root-level files such as meson.build
+# and meson.options, which several of the 57 recorded patches modify. --no-cone
+# would exclude them and make 'git apply' fail, so do NOT pass --no-cone here.
+subprocess.run(['git','-C','$MESA','sparse-checkout','init','--cone'],check=True)
 subprocess.run(['git','-C','$MESA','sparse-checkout','set',*dirs],check=True)
 "
 git -C "$MESA" checkout -q --detach FETCH_HEAD
