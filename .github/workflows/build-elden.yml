@@ -44,11 +44,13 @@ jobs:
 
       - name: Host tools (Metal/Turnip/Rust toolchain)
         run: |
-          brew install llvm lld cmake ninja pkgconf bison glslang
+          # glslang -> glslangValidator; shaderc -> glslc; spirv-tools -> spirv-val.
+          # gen-turnip-smoke-shaders.py compiles smoke_* GLSL with glslc and validates with spirv-val.
+          brew install llvm lld cmake ninja pkgconf bison glslang shaderc spirv-tools
           echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
           rustup toolchain install 1.98.0 --component rust-src --profile minimal
           rustup default 1.98.0
-          for t in clang clang++ llvm-as llvm-objcopy llvm-ar bison glslangValidator meson ninja rustc cargo codesign xcrun; do
+          for t in clang clang++ llvm-as llvm-objcopy llvm-ar bison glslangValidator glslc spirv-val meson ninja rustc cargo codesign xcrun; do
             printf '%-18s %s\n' "$t" "$(command -v "$t" || echo MISSING)"
           done
           xcrun --sdk iphoneos --show-sdk-version
