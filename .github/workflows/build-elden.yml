@@ -113,9 +113,6 @@ jobs:
           cp "$GITHUB_WORKSPACE/src/xnu-patches/unixnu-harness/scripts/policies/ipados-27.2.1-24B156/prelink-regression.json" "$DEST/"
           ls -la "$DEST" "$DEST/OS" "$DEST/SystemOS"
 
-      - name: Stage board
-        run: bash src/tools/ci/stage-board.sh
-
       - name: Generate build-time firmware headers
         run: |
           set -euo pipefail
@@ -125,6 +122,9 @@ jobs:
             --manifest src/manifests/firmware-hashes.json \
             --out src/drivers/adreno830/EldenAdreno830MetalFirmware.h \
             --check-vendor
+
+      - name: Stage board
+        run: bash src/tools/ci/stage-board.sh
 
       - name: defconfig
         run: |
