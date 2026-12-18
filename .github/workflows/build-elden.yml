@@ -41,7 +41,7 @@ jobs:
 
       - name: Host tools
         run: |
-          brew install llvm lld mtools dtc cmake ninja pkgconf bison unifdef zstd openssl@3 glslang
+          brew install llvm lld mtools dtc cmake ninja pkgconf bison unifdef zstd openssl@3 glslang blacktop/tap/ipsw
           echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
 
       - name: Toolchain report
@@ -104,6 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
+          df -h . || true
           mkdir -p ipsw
           cd ipsw
           IPSW_URL="https://updates.cdn-apple.com/2026FallFCS/02c18e38-cadb-4d4e-a754-96c00d73e8eb/iPad17,1,iPad17,2,iPad17,3,iPad17,4_27.2.1_24B156_Restore.ipsw"
@@ -116,18 +117,63 @@ jobs:
               z.extract(m, ".")
               print("extracted", m)
           EOF
-          /usr/bin/aea decrypt -i 141-09779-225.dmg.aea -o OS.dmg
-          /usr/bin/aea decrypt -i 141-08790-235.dmg.aea -o SystemOS.dmg
-          ls -la OS.dmg SystemOS.dmg
-          hdiutil convert -format UDTO -o OS.raw OS.dmg
-          hdiutil convert -format UDTO -o SystemOS.raw SystemOS.dmg
-          ls -la OS.raw.cdr SystemOS.raw.cdr
+          rm -f ipsw.zip
+          IPSW_TOOL="$(command -v ipsw || echo /opt/homebrew/bin/ipsw)"
+          for pair in "141-09779-225.dmg.aea OS" "141-08790-235.dmg.aea SystemOS"; do
+            set -- $pair
+            aea="$1"; name="$2"
+            key=$("$IPSW_TOOL" fw aea --key "$aea" | grep '^base64:' | head -1 | sed 's/[[:space:]]*$//')
+            echo "$name key: ${key:0:40}..."
+            test -n "$key"
+            /usr/bin/aea decrypt -i "$aea" -o "$name.dmg" -key-value "$key"
+            rm -f "$aea"
+          done
+          ls -la *.dmg
+          for name in OS SystemOS; do
+            size=$(hdiutil imageinfo -plist "$name.dmg" | python3 -c "import sys,plistlib; print(plistlib.load(sys.stdin.buffer)['Size Information']['Total Bytes'])")
+            echo "$name raw bytes: $size"
+            dev=$(hdiutil attach -nomount -readonly -noverify -noautofsck "$name.dmg" | awk '/^\/dev\/disk/{print $1; exit}')
+            echo "attached $dev"
+            python3 - "$dev" "$name.raw" "$size" <<'EOF'
+          import sys
+          dev, out, size = sys.argv[1], sys.argv[2], int(sys.argv[3])
+          raw = dev.replace('/dev/disk', '/dev/rdisk')
+          with open(raw, 'rb', buffering=0) as src, open(out, 'wb') as dst:
+              done = 0
+              while done < size:
+                  data = src.read(min(8 << 20, size - done))
+                  if not data: raise SystemExit(f'short read at {done}')
+                  dst.write(data); done += len(data)
+          print('wrote', out, size)
+          EOF
+            hdiutil detach "$dev" || true
+            rm -f "$name.dmg"
+          done
+          sha256sum OS.raw SystemOS.raw
+          echo "expected OS  dcdf9a2076f807f4b447ab859711f91f0b2b202ba094d097f5aed9574d8ba42a"
+          echo "expected Sys 7251f75d3b4d4dff601587f15cc4b3e0d6a0b468566bf81fc3cad8e73448c65c"
           cd "$GITHUB_WORKSPACE/unixnu"
           python3 scripts/make-root-policies.py --tree "$PWD" \
             --output "$PWD/scripts/policies/ipados-27.2.1-24B156" \
-            --window "OS=$GITHUB_WORKSPACE/ipsw/OS.raw.cdr:B2699B82-5727-43D2-A1F3-B1E5FF359056" \
-            --window "SystemOS=$GITHUB_WORKSPACE/ipsw/SystemOS.raw.cdr:A3C68347-F1AD-4BF6-A519-45D60E6466F3"
+            --window "OS=$GITHUB_WORKSPACE/ipsw/OS.raw:B2699B82-5727-43D2-A1F3-B1E5FF359056" \
+            --window "SystemOS=$GITHUB_WORKSPACE/ipsw/SystemOS.raw:A3C68347-F1AD-4BF6-A519-45D60E6466F3"
+          rm -f "$GITHUB_WORKSPACE/ipsw/OS.raw" "$GITHUB_WORKSPACE/ipsw/SystemOS.raw"
           ls -la scripts/policies/ipados-27.2.1-24B156/OS scripts/policies/ipados-27.2.1-24B156/SystemOS
+
+      - name: Upload signed policies
+        uses: actions/upload-artifact@v4
+        with:
+          name: root-policies
+          path: |
+            unixnu/scripts/policies/ipados-27.2.1-24B156/OS/manifest.header.bin
+            unixnu/scripts/policies/ipados-27.2.1-24B156/OS/trusted-key.bin
+            unixnu/scripts/policies/ipados-27.2.1-24B156/OS/verification.json
+            unixnu/scripts/policies/ipados-27.2.1-24B156/SystemOS/manifest.header.bin
+            unixnu/scripts/policies/ipados-27.2.1-24B156/SystemOS/trusted-key.bin
+            unixnu/scripts/policies/ipados-27.2.1-24B156/SystemOS/verification.json
+            unixnu/build/verified-root-OS/hashes.bin
+            unixnu/build/verified-root-SystemOS/hashes.bin
+          if-no-files-found: warn
 
       - name: Stage board
         run: bash src/tools/ci/stage-board.sh
