@@ -143,6 +143,7 @@ jobs:
           print("downloaded wifi-materials.tar.gz", os.path.getsize("wifi-materials.tar.gz"))
           PYEOF
           tar xzf wifi-materials.tar.gz -C "$GITHUB_WORKSPACE"
+          tar xzf "$GITHUB_WORKSPACE/prepared-peach.tar.gz" -C "$GITHUB_WORKSPACE"
           # Clone the pinned Ath12kWifi component source.
           git clone --quiet https://github.com/UniXNU/Ath12kWifi.git ath12k-component
           git -C ath12k-component fetch --quiet --depth 1 origin 5f7f5a8a9f02f7ab45ed10a2f226e348c519a838
