@@ -285,7 +285,12 @@ archives = [
   # Adds the Elden TB322FC battery/VADC + ADSP PMIC-GLINK IOPMPowerSource members; inert unless boot-arg batt=<1..4>.
   "build-elden-battery-24b156.py",
   # Adds the Elden TB322FC WCN7861 Peach Wi-Fi members; inert unless boot-arg wifi=<1..3>.
-  "build-elden-wifi-24b156.py",
+  # DISABLED for bring-up: the full Ath12kWifi runtime (libEldenAth12kPeach-24b156.a)
+  # needs the private linux-runtime-export/prepared-peach inputs, and this source-only
+  # snapshot lacks nw_awdl_probe.h and the nw_wifi_* implementations. Every kernel
+  # reference to elden_wifi_* is __attribute__((weak_import)) and guarded by a NULL
+  # check, so skipping this archive leaves the kernel linkable and bootable without Wi-Fi.
+  # "build-elden-wifi-24b156.py",
   # Adds the Elden TB322FC SM8750 Iris VPU35 Phase 1 hardware bring-up members; inert unless boot-arg iris=1.
   "build-elden-iris-24b156.py",
   "build-elden-buttons-audio-24b156.py",

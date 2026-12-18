@@ -39,6 +39,8 @@ BATT_PMIC = DEVICE / 'package/EldenBattery24B156/pmic'
 SMMU_UP = DEVICE / 'package/EldenWifi24B156/hw/smmu/upstream'
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SM8750_PLAT_INC = Path(os.environ.get('ELDEN_SM8750_PLAT_INC') or (DEVICE / 'drivers/adreno830/platform/sm8750'))
+# EldenIris24B156.cpp includes EldenMm0Arbiter.h from the board's SoC headers.
+SOC_INC = DEVICE / 'soc/sm8750/include'
 
 
 def run(cmd, **kw):
@@ -64,6 +66,7 @@ INCLUDES = [
     '-I', BATT_PMIC,
     '-I', SMMU_UP,
     '-I', SM8750_PLAT_INC,
+    '-I', SOC_INC,
 ]
 
 
