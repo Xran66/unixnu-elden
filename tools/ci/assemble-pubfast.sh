@@ -121,6 +121,14 @@ cp -f "$FGPU"/mesa-patches/*.patch "$PUB/patches/mesa/"
 #  build-adreno-metal-plugin.py expects: ROOT/drivers/GopFramebuffer/NativeGOPFlipWire.h)
 cp -f "$FORK/drivers/adreno830/NativeGOPFlipWire.h" "$PUB/drivers/GopFramebuffer/NativeGOPFlipWire.h"
 
+# The fork's GpuScanoutPresenter.h / GpuScanoutClient.h use the R42 P3 colour
+# formats (NGP_XRGB2101010_P3, NGP_RGBA16F_LINEAR_P3_10, NGP_BGRX8888_TO_P3_10,
+# ...). Those live in the fork's drivers/adreno830/NativeGOPWire.h; the base
+# GopFramebuffer submodule's copy only has the 3 legacy enum values. Mirror
+# stage-board.sh (which overlays the same file) so the plugin compile resolves
+# them. NGP_VERSION stays 1 in both, so this is ABI-compatible.
+cp -f "$FORK/drivers/adreno830/NativeGOPWire.h" "$PUB/drivers/GopFramebuffer/NativeGOPWire.h"
+
 # The fork's R42 Mesa patches (tu_knl_darwin.cc) use the A830 ABI additions
 # (NativeAdrenoAbiStatusPage / SurfaceAssociation / StatusPage magic ...). The
 # base Adreno740 submodule's NativeAdrenoABI.h is the older A740 ABI and lacks
