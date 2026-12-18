@@ -68,6 +68,7 @@ cp -R "$SRC/drivers/iris-vpu/EldenIris24B156" "$PKG/EldenIris24B156"
 cp "$SRC/drivers/backlight-lcd/LegacyDisplayProbe.cpp" "$PKG/"
 cp "$SRC/drivers/backlight-lcd/EldenScanoutHardware.h" "$PKG/"
 cp "$SRC/drivers/backlight-lcd/NativeGOPFlipWire.h" "$PKG/"
+cp "$SRC/drivers/backlight-lcd/NativeGOPWire.h" "$PKG/"
 cp -R "$SRC/drivers/backlight-lcd/lcd" "$PKG/EldenLcd24B156"
 cp "$SRC/drivers/iris-vpu/EldenVideoToolboxPV.cpp" "$PKG/"
 # keystore probe
