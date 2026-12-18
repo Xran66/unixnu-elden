@@ -40,6 +40,18 @@ git -C "$PUB" remote add origin https://github.com/UniXNU/UniXNU.git
 git -C "$PUB" -c http.sslBackend=openssl fetch -q --depth 1 origin "$UNIXNU_PIN"
 git -C "$PUB" checkout -q --detach FETCH_HEAD
 
+# Four directories the Metal build reads are git submodules; a shallow clone
+# leaves them empty. Initialise exactly those (we overlay newer fork files on top
+# of AdrenoMetal afterwards):
+#   drivers/AdrenoMetal   - component base (RustPacBoundary.c, smoke shaders, tools)
+#   drivers/GopFramebuffer- GOP headers incl. the display wire
+#   drivers/Adreno740     - Vulkan ABI headers consumed by the Turnip build
+#   kits/AdrenoPM4        - AdrenoPM4.c compiled into the plugin bundle
+say "init submodules AdrenoMetal/GopFramebuffer/Adreno740/AdrenoPM4"
+SUBMODS="drivers/AdrenoMetal drivers/GopFramebuffer drivers/Adreno740 kits/AdrenoPM4"
+git -C "$PUB" -c http.sslBackend=openssl submodule update --init --depth 1 $SUBMODS 2>/dev/null || \
+  git -C "$PUB" -c http.sslBackend=openssl submodule update --init $SUBMODS
+
 # ---------------------------------------------------------------------------
 # 2. Overlay the fork's newer userspace-GPU component + build scripts.
 #    The fork is a delta on top of this exact UniXNU base (see UPSTREAM-PIN.json:
