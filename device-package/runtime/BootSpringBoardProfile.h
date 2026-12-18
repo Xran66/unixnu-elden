@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef SHENG_SPRINGBOARD_PROFILE_H
 #define SHENG_SPRINGBOARD_PROFILE_H
+#include <mach/arm/thread_status.h>
 
 /* Used only in an opt-in exact sample of SpringBoard's main thread. The first
  * access on a CPU configures free counters 0 and 1 for EL0 INST_RETIRED and
