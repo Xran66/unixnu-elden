@@ -3,6 +3,11 @@
 /* variables are zero-filled storage. All providers are boot-arg-gated optional features. */
 #include <stdint.h>
 
+/* BootDiagExport.c declares this as a pointer-to-array (not a function); the earlier
+ * classification excluded it as a false-positive and it shares a name prefix with
+ * native_adreno_tl_count in BootLogDefaults. GPU telemetry provider is optional. */
+__attribute__((weak, visibility("hidden"))) volatile uint64_t (*native_adreno_tl)[8];
+
 __attribute__((weak, visibility("hidden"))) int EldenWifiSmmu4KAuditDeclaredContext(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int EldenWifiSmmu4KBindTableMemory(void) { return -1; }
 __attribute__((weak, visibility("hidden"))) int EldenWifiSmmu4KBuild(void) { return -1; }
