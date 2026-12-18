@@ -37,6 +37,7 @@ struct elden_touch_spi4 {
     uint32_t pin_config[5];
     uint32_t irq_config;
     unsigned acquired;
+    int clocks_gated;                    // 1 after elden_touch_spi4_gate_clocks(bus, 1, ...) removed the votes
     int irq_routed;                      // 1 when GPIO 162 is routed to APSS TLMM summary IRQ (GIC INTID 240)
     // GSI transport (used when gsi_mode): the provider sets gsi_provider before start, everything else is output.
     const struct elden_touch_gsi_provider *gsi_provider;
@@ -66,6 +67,16 @@ void elden_touch_spi4_disarm_irq(struct elden_touch_spi4 *bus);
 // Return 1 for an acknowledged event, 0 for idle, or a negative error.
 // Acknowledge before reading SPI so an edge during the transfer stays latched.
 int elden_touch_spi4_take_event(struct elden_touch_spi4 *bus);
+
+// Suspend/resume GCC QUP1 SE4 (+ Wrap1) clock votes without tearing down the
+// engine. gate=1 drops the votes (clocks gated); gate=0 restores them. The
+// provider's lock_fn(ctx, 1/0) serializes the read-modify-write against other
+// GCC voters; pass NULL ctx if the lock needs none. Idempotent: safe to call
+// twice with the same gate. Returns 0 on success, negative on timeout/lock
+// failure. The resulting state is recorded in bus->clocks_gated.
+typedef int (*elden_touch_spi4_lock_fn)(void *ctx, int acquire);
+int elden_touch_spi4_gate_clocks(struct elden_touch_spi4 *bus, int gate,
+                                 elden_touch_spi4_lock_fn lock_fn, void *ctx);
 
 // Quiesce SPI transfers before stopping. A failed cleanup leaves ownership
 // recorded so the provider can retry without releasing live resources.

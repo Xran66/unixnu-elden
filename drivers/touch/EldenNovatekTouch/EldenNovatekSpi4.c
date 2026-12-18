@@ -392,6 +392,68 @@ elden_touch_spi4_stop(struct elden_touch_spi4 *bus)
     return 0;
 }
 
+// Suspend/resume GCC QUP1 SE4 (+ Wrap1) clock votes across a display sleep,
+// without releasing the engine (bus->acquired is left untouched). The votes
+// this drops are exactly the ones start() added: the SE4 vote and the Wrap1
+// AHB/core votes saved in bus->added_ahb_votes. A S7 vote, when present, is
+// handled symmetrically. The provider's lock serializes the RMW against other
+// GCC voters; a NULL lock_fn means the caller already owns the vote lock.
+int
+elden_touch_spi4_gate_clocks(struct elden_touch_spi4 *bus, int gate,
+                            elden_touch_spi4_lock_fn lock_fn, void *lock_ctx)
+{
+    if (!bus || !bus->gcc.rd || !bus->gcc.wr || !bus->gcc.delay_us) {
+        return GENI_ERR_PARAM;
+    }
+    const int want_gated = gate ? 1 : 0;
+    if (bus->clocks_gated == want_gated) {
+        return 0; /* idempotent */
+    }
+
+    if (lock_fn && lock_fn(lock_ctx, 1) != 0) {
+        return ELDEN_TOUCH_SPI4_BUSY;
+    }
+
+    const struct geni_io *gcc = &bus->gcc;
+    uint32_t mask = SM8750_GCC_QUP1_SE4_VOTE | bus->added_ahb_votes;
+    int error = 0;
+    if (want_gated) {
+        // Drop the votes; SE4 branch must halt before it is safe to sleep.
+        update32(gcc, SM8750_GCC_QUP1_VOTES, mask, 0);
+        update32(gcc, SM8750_GCC_QUP1_S7_VOTES, SM8750_GCC_QUP1_SE4_VOTE, 0);
+        error = wait32(gcc, SM8750_GCC_QUP1_VOTES, mask, 0);
+        if (!error) {
+            error = wait32(gcc, SM8750_GCC_QUP1_SE4_BRANCH, ClockOff, ClockOff);
+        }
+        if (!error) {
+            bus->clocks_gated = 1;
+        }
+    } else {
+        // Restore the votes start() had added and wait for the branch to come up.
+        update32(gcc, SM8750_GCC_QUP1_VOTES, mask, mask);
+        update32(gcc, SM8750_GCC_QUP1_S7_VOTES, SM8750_GCC_QUP1_SE4_VOTE,
+                 SM8750_GCC_QUP1_SE4_VOTE);
+        error = wait32(gcc, SM8750_GCC_QUP1_VOTES, mask, mask);
+        if (!error) {
+            error = wait32(gcc, SM8750_GCC_QUP1_SE4_BRANCH, ClockOff, 0);
+        }
+        if (!error) {
+            error = wait_ahb(gcc, SM8750_GCC_QUP1_M_AHB);
+        }
+        if (!error) {
+            error = wait_ahb(gcc, SM8750_GCC_QUP1_S_AHB);
+        }
+        if (!error) {
+            bus->clocks_gated = 0;
+        }
+    }
+
+    if (lock_fn) {
+        lock_fn(lock_ctx, 0);
+    }
+    return error;
+}
+
 int
 elden_touch_spi4_start(struct elden_touch_spi4 *bus)
 {
