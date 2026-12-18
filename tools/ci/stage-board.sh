@@ -79,12 +79,12 @@ fi
 mkdir -p "$ART"
 for d in buttons audio sensors haptics haptics-p2 bluetooth bluetooth-p2 usbc-host usbc-host-p2 camera camera-p2 camera-p3 dp-altmode sdcard wifi usb; do
   if [ -d "$SRC/drivers/$d" ]; then
-    ln -s "$SRC/drivers/$d" "$ART/$d"
+    cp -R "$SRC/drivers/$d" "$ART/$d"
   fi
 done
 # backlight backend lives at drivers/backlight-lcd/backlight
 if [ -d "$SRC/drivers/backlight-lcd/backlight" ]; then
-  ln -s "$SRC/drivers/backlight-lcd/backlight" "$ART/backlight"
+  cp -R "$SRC/drivers/backlight-lcd/backlight" "$ART/backlight"
 fi
 
 # --- copy the full drivers tree as well (scripts may resolve beside the board)
