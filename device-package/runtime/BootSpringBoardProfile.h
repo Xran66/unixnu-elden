@@ -39,11 +39,18 @@ __asm__(
 "6: mov w0, #6\n  ret\n");
 
 static bool sb_pmu_fixup(arm_saved_state_t *state) {
+#if defined(HAS_SET_SAVED_STATE_PC) && HAS_SET_SAVED_STATE_PC
     uintptr_t pc = (uintptr_t)get_saved_state_pc(state);
     if (pc < (uintptr_t)sheng_pmu_begin || pc >= (uintptr_t)sheng_pmu_end)
         return false;
     set_saved_state_pc(state, (register_t)(uintptr_t)sheng_pmu_trapped);
     return true;
+#else
+    /* RELEASE kernels without CONFIG_DTRACE/CONFIG_XNUPOST do not export
+     * set_saved_state_pc(); this diagnostic sampling hook stays inert. */
+    (void)state;
+    return false;
+#endif
 }
 
 static unsigned sb_pmu_read(unsigned cpu, uint32_t values[2]) {
