@@ -179,7 +179,7 @@ sleep-disabled = 1
 # RamBlock is compiled into the source-storage archive unconditionally (vermeer board.toml).
 # GopFramebuffer and AppleKeyStoreState are the sources of the owned Legacy display archive (build-legacy-display-24b156.py);
 # they are only linked when the defconfig sets CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y.
-include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs", "RamBlock", "GopFramebuffer", "AppleKeyStoreState"]
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs", "RamBlock", "GopFramebuffer", "AppleKeyStoreState", "QcomGeniSpi", "AdrenoMetal", "ArmSmmu4K", "AdrenoPM4"]
 
 [os_overrides."ipados-27.2.1-24B156".components.source_files]
 # ArmCpu with platform-sleep (ArmCpuSleep.h) + SM8750 hot-path fixes.
@@ -287,6 +287,8 @@ archives = [
   # Adds the Elden TB322FC SM8750 Iris VPU35 Phase 1 hardware bring-up members; inert unless boot-arg iris=1.
   "build-elden-iris-24b156.py",
   "build-elden-buttons-audio-24b156.py",
+  # Builds build/adreno830/libEldenAdreno830Metal.a (generic A830 core + Elden board glue).
+  "build-elden-adreno830.py",
 ]
 
 [os_overrides."ipados-27.2.1-24B156".kernel.prelink]

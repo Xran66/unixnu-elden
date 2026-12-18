@@ -38,7 +38,7 @@ IRIS_SRC = DEVICE / 'package/EldenIris24B156'
 BATT_PMIC = DEVICE / 'package/EldenBattery24B156/pmic'
 SMMU_UP = DEVICE / 'package/EldenWifi24B156/hw/smmu/upstream'
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SM8750_PLAT_INC = Path(os.environ.get('ELDEN_SM8750_PLAT_INC') or (REPO_ROOT / 'drivers/adreno830/platform/sm8750'))
+SM8750_PLAT_INC = Path(os.environ.get('ELDEN_SM8750_PLAT_INC') or (DEVICE / 'drivers/adreno830/platform/sm8750'))
 
 
 def run(cmd, **kw):

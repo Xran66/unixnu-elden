@@ -186,7 +186,7 @@ usbh_inc = ['-I', str(USBH_P2_DIR), '-I', str(USBH_P1_DIR),
             '-I', str(ROOT / '.cache/xnu-work/libkern'),
             '-idirafter', str(sdk_kernel)]
 cam_inc = ['-I', str(CAM_P3_DIR), '-I', str(CAM_P2_DIR), '-I', str(CAM_P1_DIR), '-I', str(BACKLIGHT_DIR),
-           '-I', os.environ.get('ELDEN_SM8750_PLAT_INC', './soc/sm8750/include'),
+           '-I', os.environ.get('ELDEN_SM8750_PLAT_INC', str(DEVICE / 'soc/sm8750/include')),
            '-I', str(ROOT / '.cache/xnu-work/osfmk'),
            '-I', str(ROOT / '.cache/xnu-work/bsd'),
            '-I', str(ROOT / '.cache/xnu-work/libkern'),

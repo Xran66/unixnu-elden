@@ -45,7 +45,7 @@ BATT_PMIC = DEVICE / 'package/EldenBattery24B156/pmic'
 SPMI_DIR = DEVICE / 'drivers/EldenSpmi'
 SOC_INC = DEVICE / 'soc/sm8750/include'
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SM8750_PLAT_INC = Path(os.environ.get('ELDEN_SM8750_PLAT_INC') or (REPO_ROOT / 'drivers/adreno830/platform/sm8750'))
+SM8750_PLAT_INC = Path(os.environ.get('ELDEN_SM8750_PLAT_INC') or (DEVICE / 'drivers/adreno830/platform/sm8750'))
 NW_ABI_INC = Path(os.environ.get('ELDEN_NW_ABI_INC') or (DEVICE / 'drivers/Ath12kWifi/include'))
 
 
