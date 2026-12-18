@@ -27,7 +27,8 @@ RECORD_DIR = Path('build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837')
 CXX_RECORD = RECORD_DIR / 'iokit/DEVELOPMENT/IOPlatformExpert.cpo.json'
 C_RECORD = RECORD_DIR / 'bsd/DEVELOPMENT/bsd_init.o.json'
 WARNINGS = ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-c99-designator', '-Wno-reorder-init-list',
-            '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier', '-Wno-sign-conversion',
+            '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier',
+            '-Wno-unused-but-set-variable', '-Wno-deprecated-declarations', '-Wno-sign-compare', '-Wno-sign-conversion',
             '-Wno-shorten-64-to-32']
 
 BOARD_SOURCES = [

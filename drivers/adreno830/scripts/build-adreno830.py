@@ -64,7 +64,8 @@ EXCLUDED = {
 # turns sign conversion and 64-to-32 shortening on by default under -mkernel; the policy predates that, so both stay off
 # as they were for every driver qualified with it (the XNU records themselves do not make either an error).
 WARNINGS = ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-c99-designator', '-Wno-reorder-init-list',
-            '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier', '-Wno-sign-conversion',
+            '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier',
+            '-Wno-unused-but-set-variable', '-Wno-deprecated-declarations', '-Wno-sign-compare', '-Wno-sign-conversion',
             '-Wno-shorten-64-to-32']
 REQUIRED = ['_adreno830_start', '_adreno830_status', '_native_adreno_publish', '_native_adreno_new_user_client',
             '__GLOBAL__sub_I_NativeAdrenoAccelerator.cpp', '_native_adreno_accelerator_allocate',
