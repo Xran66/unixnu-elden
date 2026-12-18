@@ -10,6 +10,7 @@ on:
         options:
           - kernel
           - kernel-prelink
+          - gpu-metal
           - all
 
 permissions:
@@ -21,7 +22,61 @@ env:
   HOMEBREW_NO_ENV_HINTS: 1
 
 jobs:
+  # GPU Metal userspace stack — builds in parallel with the kernel job.
+  # Produces NativeAdrenoMetal.bundle (AdrenoMetal frontend + metal2vulkan Rust
+  # bridge + Mesa Turnip dylib), the component that actually drives rendering.
+  gpu-metal:
+    if: ${{ inputs.job == 'gpu-metal' || inputs.job == 'all' }}
+    runs-on: xcode-27
+    timeout-minutes: 360
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      UNIXNU_OUT: ${{ github.workspace }}/out
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Host tools (Metal/Turnip/Rust toolchain)
+        run: |
+          brew install llvm lld cmake ninja pkgconf bison glslang
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          rustup toolchain install 1.98.0 --component rust-src --profile minimal
+          rustup default 1.98.0
+          for t in clang clang++ llvm-as llvm-objcopy llvm-ar bison glslangValidator meson ninja rustc cargo codesign xcrun; do
+            printf '%-18s %s\n' "$t" "$(command -v "$t" || echo MISSING)"
+          done
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build GPU Metal userspace stack
+        run: bash src/tools/ci/build-gpu-metal.sh
+
+      - name: Upload NativeAdrenoMetal.bundle
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpu-metal-bundle
+          path: |
+            gpu-metal-artifact/**
+          if-no-files-found: error
+
+      - name: Collect GPU Metal logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gpu-metal-logs
+          path: |
+            pubfast-userspace/.cache/mesa-*.log
+            pubfast-userspace/build/**/*.log
+          if-no-files-found: ignore
+
   kernel:
+    if: ${{ inputs.job != 'gpu-metal' }}
     runs-on: xcode-27
     timeout-minutes: 360
     env:

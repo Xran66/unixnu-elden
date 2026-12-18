@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# Assemble the canonical flat `pubfast-userspace` build tree from public pinned sources.
+#
+# Why this exists: the fork keeps its GPU userspace deltas under `gpu-metal/*` subdirs,
+# but the UniXNU build scripts (build-turnip-darwin.py / build-adreno-metal-bridge.py /
+# build-adreno-metal-plugin.py) hardcode the original flat layout:
+#   ROOT/scripts/{build-*.py,gen-*.py,rust-pac-rewrite.py,macho-self-bind-weak-imports.py,data/*.json}
+#   ROOT/drivers/{AdrenoMetal,Adreno740,GopFramebuffer}
+#   ROOT/kits/AdrenoPM4
+#   ROOT/patches/mesa/*.patch
+#   ROOT/.cache/{mesa-work,gpu-reference/metal2vulkan,mesa-venv,mesa-tools}
+# This script reconstructs that tree so the upstream build entry points run verbatim.
+#
+# Inputs (env):
+#   PUB          - destination root (default: $GITHUB_WORKSPACE/pubfast-userspace)
+#   FORK         - fork checkout root (default: $GITHUB_WORKSPACE/src)
+#   UNIXNU_PIN   - UniXNU base commit (default from upstream-pins.json)
+set -euo pipefail
+
+WS="${GITHUB_WORKSPACE:-$(pwd)}"
+PUB="${PUB:-$WS/pubfast-userspace}"
+FORK="${FORK:-$WS/src}"
+UNIXNU_PIN="${UNIXNU_PIN:-563595abedfdfa413ad583b66b6176d82007e633}"
+
+say() { echo "== [assemble-pubfast] $* =="; }
+
+say "destination=$PUB fork=$FORK"
+rm -rf "$PUB"
+mkdir -p "$PUB"
+
+# ---------------------------------------------------------------------------
+# 1. Base: UniXNU tree @ pinned commit (provides the canonical flat layout,
+#    helper scripts, kits/AdrenoPM4, drivers/Adreno740, drivers/GopFramebuffer,
+#    scripts/data/*.json, scripts/requirements-adreno-compiler.txt).
+# ---------------------------------------------------------------------------
+say "clone UniXNU base @ ${UNIXNU_PIN:0:12}"
+git init -q "$PUB"
+git -C "$PUB" remote add origin https://github.com/UniXNU/UniXNU.git
+git -C "$PUB" -c http.sslBackend=openssl fetch -q --depth 1 origin "$UNIXNU_PIN"
+git -C "$PUB" checkout -q --detach FETCH_HEAD
+
+# ---------------------------------------------------------------------------
+# 2. Overlay the fork's newer userspace-GPU component + build scripts.
+#    The fork is a delta on top of this exact UniXNU base (see UPSTREAM-PIN.json:
+#    AdrenoMetal c9ebd2fb, metal2vulkan 46e7cc96, Mesa 85fda3b3).
+# ---------------------------------------------------------------------------
+FGPU="$FORK/gpu-metal"
+
+# Component sources (newer frontend/plugin .mm/.h + bridge .rs/.c + shaders + tools).
+say "overlay AdrenoMetal component from fork delta"
+cp -f "$FGPU"/adreno-metal/*.h    "$PUB/drivers/AdrenoMetal/" 2>/dev/null || true
+cp -f "$FGPU"/adreno-metal/*.mm   "$PUB/drivers/AdrenoMetal/" 2>/dev/null || true
+mkdir -p "$PUB/drivers/AdrenoMetal/bridge/patches" "$PUB/drivers/AdrenoMetal/shaders" "$PUB/drivers/AdrenoMetal/tools"
+cp -f "$FGPU"/adreno-metal/bridge/*.h  "$PUB/drivers/AdrenoMetal/bridge/" 2>/dev/null || true
+cp -f "$FGPU"/adreno-metal/bridge/*.rs "$PUB/drivers/AdrenoMetal/bridge/" 2>/dev/null || true
+cp -f "$FGPU"/adreno-metal/bridge/*.c  "$PUB/drivers/AdrenoMetal/bridge/" 2>/dev/null || true
+cp -f "$FGPU"/adreno-metal/bridge/patches/*.patch "$PUB/drivers/AdrenoMetal/bridge/patches/"
+cp -f "$FGPU"/adreno-metal/shaders/* "$PUB/drivers/AdrenoMetal/shaders/" 2>/dev/null || true
+cp -f "$FGPU"/adreno-metal/tools/*   "$PUB/drivers/AdrenoMetal/tools/" 2>/dev/null || true
+
+# The fork's newer bridge/patch list (0063..0132) and plugin builder replace the base scripts.
+say "overlay build scripts (bridge/plugin/turnip) from fork delta"
+cp -f "$FGPU"/adreno-metal/scripts/build-adreno-metal-bridge.py "$PUB/scripts/"
+cp -f "$FGPU"/adreno-metal/scripts/build-adreno-metal-plugin.py "$PUB/scripts/"
+
+# Mesa Turnip builder + pin manifest + patch identity, and the 57 Mesa patches.
+# adreno-compiler-inputs.json lists patches as `patches/mesa/NAME.patch` relative to ROOT.
+cp -f "$FGPU"/mesa-patches/build-turnip-darwin.py "$PUB/scripts/"
+cp -f "$FGPU"/mesa-patches/mesa_patch_identity.py  "$PUB/scripts/"
+cp -f "$FGPU"/mesa-patches/adreno-compiler-inputs.json "$PUB/scripts/data/"
+mkdir -p "$PUB/patches/mesa"
+cp -f "$FGPU"/mesa-patches/*.patch "$PUB/patches/mesa/"
+
+# Elden's GOP flip-wire header is the one the plugin hashes into its build id.
+# (Stage-board copies it from drivers/backlight-lcd; here we place it at the path
+#  build-adreno-metal-plugin.py expects: ROOT/drivers/GopFramebuffer/NativeGOPFlipWire.h)
+cp -f "$FORK/drivers/adreno830/NativeGOPFlipWire.h" "$PUB/drivers/GopFramebuffer/NativeGOPFlipWire.h"
+
+# ---------------------------------------------------------------------------
+# 3. Fetch pinned translator (metal2vulkan) source for the Rust bridge.
+#    build-adreno-metal-bridge.py applies the recorded 0063..0132 patch chain
+#    itself and verifies the resulting git tree, so SOURCE must be pristine pin.
+# ---------------------------------------------------------------------------
+M2V_PIN=$(python3 -c "import json;print(json.load(open('$PUB/scripts/data/gpu-metal-vulkan-inputs.json'))['translator']['commit'])")
+M2V_URL=$(python3 -c "import json;print(json.load(open('$PUB/scripts/data/gpu-metal-vulkan-inputs.json'))['translator']['repository'])")
+say "fetch metal2vulkan @ ${M2V_PIN:0:12}"
+M2V="$PUB/.cache/gpu-reference/metal2vulkan"
+mkdir -p "$M2V"
+git init -q "$M2V"
+git -C "$M2V" remote add origin "$M2V_URL"
+git -C "$M2V" -c http.sslBackend=openssl fetch -q --depth 1 origin "$M2V_PIN"
+git -C "$M2V" checkout -q --detach FETCH_HEAD
+
+# ---------------------------------------------------------------------------
+# 4. Fetch pinned Mesa source (sparse) and apply the 57 recorded patches.
+#    build-turnip-darwin.py checks HEAD == pin and validate_recorded_patches().
+# ---------------------------------------------------------------------------
+MESA_PIN=$(python3 -c "import json;print(json.load(open('$PUB/scripts/data/adreno-compiler-inputs.json'))['mesa']['commit'])")
+MESA_URL=$(python3 -c "import json;print(json.load(open('$PUB/scripts/data/adreno-compiler-inputs.json'))['mesa']['mirror'])")
+say "fetch Mesa @ ${MESA_PIN:0:12} (sparse)"
+MESA="$PUB/.cache/mesa-work"
+mkdir -p "$MESA"
+git init -q "$MESA"
+git -C "$MESA" remote add origin "$MESA_URL"
+git -C "$MESA" -c http.sslBackend=openssl fetch -q --depth 1 --filter=blob:none origin "$MESA_PIN"
+python3 -c "
+import json,subprocess,sys
+pins=json.load(open('$PUB/scripts/data/adreno-compiler-inputs.json'))
+dirs=pins['mesa']['sparse_directories']
+subprocess.run(['git','-C','$MESA','sparse-checkout','init','--no-cone'],check=True)
+subprocess.run(['git','-C','$MESA','sparse-checkout','set',*dirs],check=True)
+"
+git -C "$MESA" checkout -q --detach FETCH_HEAD
+say "apply $(python3 -c "import json;print(len(json.load(open('$PUB/scripts/data/adreno-compiler-inputs.json'))['patches']))") Mesa patches"
+python3 -c "
+import json,subprocess
+pins=json.load(open('$PUB/scripts/data/adreno-compiler-inputs.json'))
+for p in pins['patches']:
+    subprocess.run(['git','-C','$MESA','apply','$PUB/'+p],check=True)
+"
+
+# ---------------------------------------------------------------------------
+# 5. meson venv + tools.
+# ---------------------------------------------------------------------------
+say "set up meson venv"
+VENV="$PUB/.cache/mesa-venv"
+python3 -m venv "$VENV"
+"$VENV/bin/python" -m pip install -q -r "$PUB/scripts/requirements-adreno-compiler.txt"
+mkdir -p "$PUB/.cache/mesa-tools/bin"
+for c in "$(command -v bison || true)" /opt/homebrew/opt/bison/bin/bison /usr/local/opt/bison/bin/bison; do
+  if [ -n "$c" ] && [ -x "$c" ]; then ln -sf "$(cd "$(dirname "$c")" && pwd)/$(basename "$c")" "$PUB/.cache/mesa-tools/bin/bison"; break; fi
+done
+
+# ---------------------------------------------------------------------------
+# 6. Optional prime list (embedded in the plugin's __DATA,__primelist) — generated
+#    from the OS payload if present; harmless to omit for a bring-up build.
+# ---------------------------------------------------------------------------
+if [ -f "$WS/inputs/firmware/prime-list.txt" ]; then
+  mkdir -p "$PUB/build"
+  cp "$WS/inputs/firmware/prime-list.txt" "$PUB/build/prime-list.txt"
+fi
+
+say "PASS: pubfast tree assembled at $PUB"
+printf '  AdrenoMetal component: %s\n' "$(git -C "$PUB/drivers/AdrenoMetal" rev-parse HEAD 2>/dev/null || echo 'fork-delta (no .git)')"
+printf '  metal2vulkan:          %s\n' "$(git -C "$M2V" rev-parse HEAD)"
+printf '  Mesa:                  %s\n' "$(git -C "$MESA" rev-parse HEAD)"
