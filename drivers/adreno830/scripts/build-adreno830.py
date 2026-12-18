@@ -204,24 +204,34 @@ def symbols(paths):
     return defined, undefined - set(defined)
 
 
-def import_macho(tree):
-    try:
-        from native_prelink import macho   # PYTHONPATH from [kernel.prelink] tool (kernel.py)
-        return macho
-    except ImportError:
-        pass
-    for kit in ('kits/NativePrelink', 'kits/XnuPrelink'):
-        if (tree / kit / 'native_prelink.py').is_file() or (tree / kit / 'native_prelink').is_dir():
-            sys.path.insert(0, str(tree / kit))
-            from native_prelink import macho
-            return macho
-    fail('native_prelink not importable; set PYTHONPATH to the tree\'s prelink kit')
+def text_section(path):
+    """Return the __text section bytes of an ARM64/ARM64e Mach-O object.
 
-
-def text_section(macho, path):
+    The tree's native_prelink.macho() only accepts subtype 0 (plain ARM64), but the
+    24B156 harness compiles with Xcode 27.2 producing arm64e objects (ptrauth subtype).
+    objcopy --remove-section only touches __DATA,__mod_init_func, so comparing __text
+    is enough to prove the instructions were not changed. Parse LC_SEGMENT_64 directly
+    here instead of depending on the prelink parser's narrower ABI gate.
+    """
     raw = path.read_bytes()
-    section = next(s for g in macho(raw)['segments'] for s in g['sections'] if s['name'] == '__text')
-    return raw[section['fileoff']:section['fileoff'] + section['size']]
+    magic, cpu, subtype, kind, count, size = struct.unpack_from('<6I', raw, 0)
+    if magic != 0xfeedfacf or cpu != 0x100000c:
+        fail(f'{path}: not a little-endian ARM64 Mach-O object')
+    offset, end = 32, 32 + size
+    for _ in range(count):
+        command, length = struct.unpack_from('<II', raw, offset)
+        if command == 0x19:                       # LC_SEGMENT_64
+            nsects = struct.unpack_from('<I', raw, offset + 64)[0]
+            for index in range(nsects):
+                at = offset + 72 + index * 80
+                name = raw[at:at + 16].rstrip(b'\0').decode()
+                if name == '__text':
+                    # section_64: sectname(16) segname(16) addr(8 @+32) size(8 @+40) offset(4 @+48)
+                    section_size = struct.unpack_from('<Q', raw, at + 40)[0]
+                    section_offset = struct.unpack_from('<I', raw, at + 48)[0]
+                    return raw[section_offset:section_offset + section_size]
+        offset += length
+    fail(f'{path}: no __text section found')
 
 
 def stage_accelerator(tree, source, out, record, extra):
@@ -252,8 +262,7 @@ def stage_accelerator(tree, source, out, record, extra):
     late.unlink(missing_ok=True)
     subprocess.run([tool('llvm-objcopy'), '--remove-section=__DATA,__mod_init_func',
                     '--globalize-symbol=__GLOBAL__sub_I_NativeAdrenoAccelerator.cpp', str(obj), str(late)], check=True)
-    macho = import_macho(tree)
-    if text_section(macho, obj) != text_section(macho, late):
+    if text_section(obj) != text_section(late):
         fail('staging the accelerator changed its instructions')
     return [late, bound], {name: hex(address) for name, address in bindings.items()}, plan_path
 
