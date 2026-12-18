@@ -13,6 +13,7 @@ typedef struct {
     uint64_t (*now_us)(void *);
     void (*delay_us)(void *, unsigned);
     int (*gcc_lock)(void *, bool acquire);
+    int (*se2_lock)(void *, bool acquire);
 } EldenBlPlatformIo;
 enum { EldenBlBadArgument=-22, EldenBlBusy=-16, EldenBlNotReady=-19,
        EldenBlTransport=-5, EldenBlTimedOut=-110 };
