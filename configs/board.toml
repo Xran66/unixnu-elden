@@ -273,6 +273,8 @@ archives = [
   "component:SoftwareAES",
   "build-elden-24b156-aes.py",
   "build-libpthread-kernel.py",
+  # Exposes the Elden board package (kits/elden) under kits/sheng for build-sheng-source-storage.py.
+  "prepare-elden-package.py",
   "component:ShengUfs",
   "component:RamBlock",
   "component:AppleKeyStoreState",
