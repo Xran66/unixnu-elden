@@ -25,6 +25,22 @@ UNIXNU_PIN="${UNIXNU_PIN:-563595abedfdfa413ad583b66b6176d82007e633}"
 
 say() { echo "== [assemble-pubfast] $* =="; }
 
+# Retry a shallow fetch of one commit; large repos through a proxy can drop the
+# connection (curl 56 / early EOF). $1 = repo dir, $2 = commit, $3 = extra args.
+git_fetch_commit() {
+  local dir="$1" commit="$2" extra="${3:-}"
+  local attempt
+  for attempt in 1 2 3 4; do
+    if git -C "$dir" -c http.sslBackend=openssl -c http.postBuffer=524288000 \
+         fetch -q --depth 1 $extra origin "$commit"; then
+      return 0
+    fi
+    say "fetch retry $attempt/4 for ${commit:0:12} in $dir"
+    sleep $((attempt * 3))
+  done
+  return 1
+}
+
 say "destination=$PUB fork=$FORK"
 rm -rf "$PUB"
 mkdir -p "$PUB"
@@ -37,7 +53,7 @@ mkdir -p "$PUB"
 say "clone UniXNU base @ ${UNIXNU_PIN:0:12}"
 git init -q "$PUB"
 git -C "$PUB" remote add origin https://github.com/UniXNU/UniXNU.git
-git -C "$PUB" -c http.sslBackend=openssl fetch -q --depth 1 origin "$UNIXNU_PIN"
+git_fetch_commit "$PUB" "$UNIXNU_PIN"
 git -C "$PUB" checkout -q --detach FETCH_HEAD
 
 # Four directories the Metal build reads are git submodules; a shallow clone
@@ -49,8 +65,24 @@ git -C "$PUB" checkout -q --detach FETCH_HEAD
 #   kits/AdrenoPM4        - AdrenoPM4.c compiled into the plugin bundle
 say "init submodules AdrenoMetal/GopFramebuffer/Adreno740/AdrenoPM4"
 SUBMODS="drivers/AdrenoMetal drivers/GopFramebuffer drivers/Adreno740 kits/AdrenoPM4"
-git -C "$PUB" -c http.sslBackend=openssl submodule update --init --depth 1 $SUBMODS 2>/dev/null || \
-  git -C "$PUB" -c http.sslBackend=openssl submodule update --init $SUBMODS
+sub_ok=0
+for attempt in 1 2 3 4; do
+  if git -C "$PUB" -c http.sslBackend=openssl -c http.postBuffer=524288000 \
+       submodule update --init --depth 1 $SUBMODS 2>/dev/null; then sub_ok=1; break; fi
+  say "submodule retry $attempt/4"
+  sleep $((attempt * 3))
+done
+[ "$sub_ok" = 1 ] || git -C "$PUB" -c http.sslBackend=openssl submodule update --init $SUBMODS
+for d in $SUBMODS; do
+  test -n "$(ls -A "$PUB/$d" 2>/dev/null)" || { echo "FATAL: submodule empty: $d"; exit 1; }
+done
+
+# Ensure the pin manifests are materialised (defensive against a partial checkout).
+git -C "$PUB" checkout -q HEAD -- scripts/data
+for mf in scripts/data/gpu-metal-vulkan-inputs.json scripts/data/adreno-compiler-inputs.json \
+          scripts/requirements-adreno-compiler.txt; do
+  test -f "$PUB/$mf" || { echo "FATAL: base checkout missing $mf"; exit 1; }
+done
 
 # ---------------------------------------------------------------------------
 # 2. Overlay the fork's newer userspace-GPU component + build scripts.
@@ -101,7 +133,7 @@ M2V="$PUB/.cache/gpu-reference/metal2vulkan"
 mkdir -p "$M2V"
 git init -q "$M2V"
 git -C "$M2V" remote add origin "$M2V_URL"
-git -C "$M2V" -c http.sslBackend=openssl fetch -q --depth 1 origin "$M2V_PIN"
+git_fetch_commit "$M2V" "$M2V_PIN"
 git -C "$M2V" checkout -q --detach FETCH_HEAD
 
 # ---------------------------------------------------------------------------
@@ -115,7 +147,7 @@ MESA="$PUB/.cache/mesa-work"
 mkdir -p "$MESA"
 git init -q "$MESA"
 git -C "$MESA" remote add origin "$MESA_URL"
-git -C "$MESA" -c http.sslBackend=openssl fetch -q --depth 1 --filter=blob:none origin "$MESA_PIN"
+git_fetch_commit "$MESA" "$MESA_PIN" "--filter=blob:none"
 python3 -c "
 import json,subprocess,sys
 pins=json.load(open('$PUB/scripts/data/adreno-compiler-inputs.json'))
