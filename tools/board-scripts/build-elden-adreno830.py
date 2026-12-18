@@ -75,6 +75,21 @@ def main():
     if not (SOURCE / 'EldenAdreno830MetalFirmware.h').is_file():
         raise SystemExit('build-elden-adreno830: EldenAdreno830MetalFirmware.h missing; '
                          'run tools/gen-firmware-headers.py before the kernel build')
+    # AdrenoMetal's OriginalAcceleratorABI.h is needed for the accelerator binding; the generic
+    # component has a payload-stage build recipe that is not part of this kernel-only archive plan,
+    # so link its source directory into the tree directly instead of selecting it as a component.
+    metal = TREE / 'drivers/AdrenoMetal'
+    if not (metal / 'OriginalAcceleratorABI.h').is_file():
+        unixnu_src = Path(os.environ.get('UNIXNU_SRC_DIR') or (TREE.parents[4] / 'unixnu')).resolve()
+        candidate = unixnu_src / 'drivers/AdrenoMetal'
+        if not (candidate / 'OriginalAcceleratorABI.h').is_file():
+            raise SystemExit('build-elden-adreno830: AdrenoMetal/OriginalAcceleratorABI.h missing in tree and in '
+                             f'UniXNU clone ({candidate}); check submodules and UNIXNU_SRC_DIR')
+        metal.parent.mkdir(parents=True, exist_ok=True)
+        if metal.is_symlink() or metal.exists():
+            metal.unlink()
+        metal.symlink_to(candidate)
+
     # The generic builder only checks that the platform kit directory exists; the SM8750 headers
     # live in drivers/adreno830/platform/sm8750 itself.
     (TREE / 'kits/Sm8750Platform').mkdir(parents=True, exist_ok=True)

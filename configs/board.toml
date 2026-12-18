@@ -179,7 +179,7 @@ sleep-disabled = 1
 # RamBlock is compiled into the source-storage archive unconditionally (vermeer board.toml).
 # GopFramebuffer and AppleKeyStoreState are the sources of the owned Legacy display archive (build-legacy-display-24b156.py);
 # they are only linked when the defconfig sets CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y.
-include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs", "RamBlock", "GopFramebuffer", "AppleKeyStoreState", "QcomGeniSpi", "AdrenoMetal", "ArmSmmu4K", "AdrenoPM4"]
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs", "RamBlock", "GopFramebuffer", "AppleKeyStoreState", "QcomGeniSpi", "ArmSmmu4K", "AdrenoPM4"]
 
 [os_overrides."ipados-27.2.1-24B156".components.source_files]
 # ArmCpu with platform-sleep (ArmCpuSleep.h) + SM8750 hot-path fixes.
