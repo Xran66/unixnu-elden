@@ -105,11 +105,12 @@ jobs:
           set -euo pipefail
           SRC="$GITHUB_WORKSPACE/src/ci-inputs/root-policies/ipados-27.2.1-24B156"
           ls -la "$SRC/OS" "$SRC/SystemOS"
-          mkdir -p "$GITHUB_WORKSPACE/unixnu/scripts/policies/ipados-27.2.1-24B156"
-          cp -R "$SRC/OS" "$SRC/SystemOS" "$GITHUB_WORKSPACE/unixnu/scripts/policies/ipados-27.2.1-24B156/"
-          cp "$GITHUB_WORKSPACE/src/xnu-patches/unixnu-harness/scripts/policies/ipados-27.2.1-24B156/prelink-regression.json" \
-             "$GITHUB_WORKSPACE/unixnu/scripts/policies/ipados-27.2.1-24B156/"
-          ls -la "$GITHUB_WORKSPACE/unixnu/scripts/policies/ipados-27.2.1-24B156/OS"
+          DEST="$GITHUB_WORKSPACE/unixnu/scripts/policies/ipados-27.2.1-24B156"
+          mkdir -p "$DEST/OS" "$DEST/SystemOS"
+          cp -R "$SRC/OS/." "$DEST/OS/"
+          cp -R "$SRC/SystemOS/." "$DEST/SystemOS/"
+          cp "$GITHUB_WORKSPACE/src/xnu-patches/unixnu-harness/scripts/policies/ipados-27.2.1-24B156/prelink-regression.json" "$DEST/"
+          ls -la "$DEST" "$DEST/OS" "$DEST/SystemOS"
 
       - name: Stage board
         run: bash src/tools/ci/stage-board.sh
