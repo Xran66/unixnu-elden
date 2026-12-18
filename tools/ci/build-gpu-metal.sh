@@ -33,6 +33,15 @@ cd "$PUB"
 say "build Turnip ($TARGET)"
 python3 scripts/build-turnip-darwin.py --target "$TARGET"
 
+# 2b. Generate ScanoutScaleMetallib.h from scanout_scale.metal. GpuScanoutPresenter.h
+#     includes it and the header is intentionally not committed (built at build time).
+#     The plugin compiles with -I drivers/AdrenoMetal, so emit it there.
+say "generate ScanoutScaleMetallib.h"
+bash "$FORK/tools/gen-scanout-metallib-header.sh" \
+  "$PUB/drivers/AdrenoMetal/shaders/scanout_scale.metal" \
+  "$PUB/drivers/AdrenoMetal/ScanoutScaleMetallib.h"
+test -f "$PUB/drivers/AdrenoMetal/ScanoutScaleMetallib.h"
+
 # 3. Rust bridge + Metal plugin bundle. --no-replay skips the optional host-GPU
 #    diagnostic capture; --reuse-bridge avoids rebuilding the qualified Rust archive
 #    if a prior step produced it. The plugin builder builds the bridge if absent.
