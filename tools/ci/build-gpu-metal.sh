@@ -42,10 +42,23 @@ bash "$FORK/tools/gen-scanout-metallib-header.sh" \
   "$PUB/drivers/AdrenoMetal/ScanoutScaleMetallib.h"
 test -f "$PUB/drivers/AdrenoMetal/ScanoutScaleMetallib.h"
 
-# 3. Rust bridge + Metal plugin bundle. --no-replay skips the optional host-GPU
-#    diagnostic capture; --reuse-bridge avoids rebuilding the qualified Rust archive
-#    if a prior step produced it. The plugin builder builds the bridge if absent.
+# 3. Rust bridge (cached separately: the LTO build is ~37 min). Reuse a cached
+#    bridge if present; build-adreno-metal-bridge.py --reuse-current validates
+#    the archive's identity against the exact current sources before reusing.
+BRIDGE_JSON="$PUB/build/adreno-metal-bridge/$TARGET/libadreno_metal_bridge.a.json"
+if [ -f "$BRIDGE_JSON" ]; then
+  say "reuse cached Rust bridge ($TARGET) if identity matches"
+  python3 scripts/build-adreno-metal-bridge.py --target "$TARGET" --reuse-current
+else
+  say "build Rust bridge ($TARGET)"
+  python3 scripts/build-adreno-metal-bridge.py --target "$TARGET"
+fi
+
+# 3b. Metal plugin bundle. NMB_PREBUILT_BRIDGE points at the bridge's identity
+#     record; the plugin builder verifies sha256 + target/runtime identity before
+#     reusing it, so this is safe. --no-replay skips the optional host-GPU capture.
 say "build NativeAdrenoMetal.bundle ($TARGET)"
+export NMB_PREBUILT_BRIDGE="$PUB/build/adreno-metal-bridge/$TARGET/libadreno_metal_bridge.a.json"
 python3 scripts/build-adreno-metal-plugin.py --target "$TARGET" --no-replay
 
 # 4. Locate + verify the produced bundle.

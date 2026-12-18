@@ -55,8 +55,43 @@ jobs:
           done
           xcrun --sdk iphoneos --show-sdk-version
 
+      # Cache the ~37-min Rust bridge build. Key is derived from the bridge's
+      # own source inputs (translator pin + patch chain + component bridge files),
+      # NOT github.sha, so CI-only fixes to the plugin step still reuse it. A
+      # stale cache is rejected by --reuse-current's identity check and rebuilt.
+      - name: Compute bridge cache key
+        id: bridge-key
+        run: |
+          KEY=$(cat \
+            src/gpu-metal/adreno-metal/scripts/build-adreno-metal-bridge.py \
+            src/gpu-metal/adreno-metal/bridge/NativeMetalBridge.rs \
+            src/gpu-metal/adreno-metal/bridge/NativeMetalObjects.rs \
+            src/gpu-metal/adreno-metal/bridge/NativeMetalPurge.rs \
+            src/gpu-metal/adreno-metal/bridge/patches/*.patch \
+            | shasum -a 256 | cut -d' ' -f1 | cut -c1-16)
+          echo "key=gpu-metal-bridge-ios27-$KEY" >> "$GITHUB_OUTPUT"
+          echo "bridge cache key: gpu-metal-bridge-ios27-$KEY"
+
+      - name: Restore Rust bridge cache
+        id: bridge-restore
+        uses: actions/cache@v4
+        with:
+          path: |
+            pubfast-userspace/build/adreno-metal-bridge
+            pubfast-userspace/build/m2v-target
+          key: ${{ steps.bridge-key.outputs.key }}
+
       - name: Build GPU Metal userspace stack
         run: bash src/tools/ci/build-gpu-metal.sh
+
+      - name: Save Rust bridge cache
+        if: always() && steps.bridge-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            pubfast-userspace/build/adreno-metal-bridge
+            pubfast-userspace/build/m2v-target
+          key: ${{ steps.bridge-key.outputs.key }}
 
       - name: Upload NativeAdrenoMetal.bundle
         if: success()
