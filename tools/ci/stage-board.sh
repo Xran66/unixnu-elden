@@ -110,6 +110,31 @@ cp "$SRC/drivers/backlight-lcd/EldenScanoutQueue.h" "$GOP/"
 cp "$SRC/drivers/backlight-lcd/EldenLegacyScanout.inc" "$GOP/"
 cp "$SRC/device-package/gop"/* "$GOP/"
 
+# --- provide weak defaults for BootDiagExport.c's weak_import diagnostics ------
+# The upstream source-storage recipe generates weak defaults only for BootLog.c,
+# but BootDiagExport.c (added by the 24B156 harness) has 150 extern weak_import
+# declarations whose components are not built in the kernel-only elden build.
+# A static kernel link cannot leave weak imports undefined, so generate the same
+# hidden weak defaults for BootDiagExport.c and add them to the archive.
+python3 - "$WS/unixnu/scripts/build-sheng-source-storage.py" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+t = p.read_text()
+if 'boot_diag_defaults' in t:
+    print('stage-board: BootDiagExport weak defaults already present')
+    raise SystemExit(0)
+a = "    boot_log_defaults.write_text(weak_defaults(device_source('BootLog.c')))\n"
+b = a + "    boot_diag_defaults = out / 'BootDiagExportDefaults.c'\n" \
+       "    boot_diag_defaults.write_text(weak_defaults(device_source('BootDiagExport.c')))\n"
+assert a in t, 'BootLog defaults line not found'; t = t.replace(a, b, 1)
+a2 = "        sources.append(device_source('BootDiagExport.c'))\n"
+b2 = a2 + "        sources.append(boot_diag_defaults)\n"
+assert a2 in t, 'BootDiagExport source line not found'; t = t.replace(a2, b2, 1)
+p.write_text(t)
+print('stage-board: added BootDiagExport weak defaults')
+PY
+
 echo "== board listing =="
 ls -la "$BOARD"
 echo "== board/package listing =="
