@@ -79,15 +79,55 @@ jobs:
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/inputs/kernelcache" "$GITHUB_WORKSPACE/inputs/fw"
           cd "$GITHUB_WORKSPACE/inputs"
-          curl -fsSL --retry 3 -H "Authorization: Bearer $INPUTS_TOKEN" \
-            -o kernelcache/kernelcache.im4p.decompressed \
-            "https://github.com/Xran66/unixnu-elden-inputs/releases/download/inputs-v1/kernelcache.im4p.decompressed"
-          curl -fsSL --retry 3 -H "Authorization: Bearer $INPUTS_TOKEN" \
-            -o fw.tar.gz \
-            "https://github.com/Xran66/unixnu-elden-inputs/releases/download/inputs-v1/firmware.tar.gz"
+          python3 - <<'EOF'
+          import json, os, urllib.request
+          tok = os.environ["INPUTS_TOKEN"]
+          def api(url, accept="application/vnd.github+json"):
+              req = urllib.request.Request(url, headers={"Authorization": "Bearer " + tok, "Accept": accept})
+              return urllib.request.urlopen(req)
+          rel = json.load(api("https://api.github.com/repos/Xran66/unixnu-elden-inputs/releases/tags/inputs-v1"))
+          ids = {a["name"]: a["url"] for a in rel["assets"]}
+          for name, dest in (("kernelcache.im4p.decompressed", "kernelcache/kernelcache.im4p.decompressed"), ("firmware.tar.gz", "fw.tar.gz")):
+              with api(ids[name], "application/octet-stream") as r, open(dest, "wb") as f:
+                  while True:
+                      chunk = r.read(16 * 1024 * 1024)
+                      if not chunk:
+                          break
+                      f.write(chunk)
+              print("downloaded", dest, os.path.getsize(dest))
+          EOF
           tar xzf fw.tar.gz
           ls -la kernelcache fw
           sha256sum kernelcache/kernelcache.im4p.decompressed
+
+      - name: IPSW -> OS/SystemOS volumes -> signed root policies
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p ipsw
+          cd ipsw
+          IPSW_URL="https://updates.cdn-apple.com/2026FallFCS/02c18e38-cadb-4d4e-a754-96c00d73e8eb/iPad17,1,iPad17,2,iPad17,3,iPad17,4_27.2.1_24B156_Restore.ipsw"
+          if [ ! -f ipsw.zip ]; then curl -fL --retry 3 -C - -o ipsw.zip "$IPSW_URL"; fi
+          ls -la ipsw.zip
+          python3 - <<'EOF'
+          import zipfile
+          z = zipfile.ZipFile("ipsw.zip")
+          for m in ("141-09779-225.dmg.aea", "141-08790-235.dmg.aea"):
+              z.extract(m, ".")
+              print("extracted", m)
+          EOF
+          /usr/bin/aea decrypt -i 141-09779-225.dmg.aea -o OS.dmg
+          /usr/bin/aea decrypt -i 141-08790-235.dmg.aea -o SystemOS.dmg
+          ls -la OS.dmg SystemOS.dmg
+          hdiutil convert -format UDTO -o OS.raw OS.dmg
+          hdiutil convert -format UDTO -o SystemOS.raw SystemOS.dmg
+          ls -la OS.raw.cdr SystemOS.raw.cdr
+          cd "$GITHUB_WORKSPACE/unixnu"
+          python3 scripts/make-root-policies.py --tree "$PWD" \
+            --output "$PWD/scripts/policies/ipados-27.2.1-24B156" \
+            --window "OS=$GITHUB_WORKSPACE/ipsw/OS.raw.cdr:B2699B82-5727-43D2-A1F3-B1E5FF359056" \
+            --window "SystemOS=$GITHUB_WORKSPACE/ipsw/SystemOS.raw.cdr:A3C68347-F1AD-4BF6-A519-45D60E6466F3"
+          ls -la scripts/policies/ipados-27.2.1-24B156/OS scripts/policies/ipados-27.2.1-24B156/SystemOS
 
       - name: Stage board
         run: bash src/tools/ci/stage-board.sh
