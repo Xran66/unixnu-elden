@@ -229,7 +229,7 @@ static int unixnu_fairplay_diag SYSCTL_HANDLER_ARGS {
   return SYSCTL_OUT(req, text, length);
 }
 static const char d_fp_diag[] BDE_DC = "SoftwareAES selector, question and malformed-request counters and vmm-hide telemetry";
-SYSCTL_PROC(_kern, OID_AUTO, unixnu_fairplay_diag, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED, NULL, 0, unixnu_fairplay_diag, "A",
+SYSCTL_PROC(_kern, OID_AUTO, unixnu_fairplay_diag_bsd, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED, NULL, 0, unixnu_fairplay_diag, "A",
             d_fp_diag);
 
 // Read-only telemetry for AppleKeyStoreState selectors, per-user bag handles (< -3) and recent non-wrap calls.
