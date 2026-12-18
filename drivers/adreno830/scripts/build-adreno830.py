@@ -256,7 +256,14 @@ def stage_accelerator(tree, source, out, record, extra):
                                 if name in imports))
     sdk = subprocess.run(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], check=True, capture_output=True, text=True).stdout.strip()
     bound = out / 'obj/original-bindings.o'
-    subprocess.run(['xcrun', 'clang', '-target', 'arm64-apple-ios17.0', '-isysroot', sdk, '-c', str(assembly), '-o', str(bound)],
+    # The bindings object must share the architecture of the kernel-compiled objects,
+    # otherwise ar(1) makes libAdreno830.a fat and `ar t` fails. The kernel build exports
+    # UNIXNU_XNU_ARCH / UNIXNU_IOS_VERSION (e.g. arm64e / 27.2 for 24B156); use the same
+    # triple instead of a hard-coded arm64-ios17.0.
+    arch = os.environ.get('UNIXNU_XNU_ARCH', 'arm64e')
+    ios = os.environ.get('UNIXNU_IOS_VERSION', '27.2')
+    triple = f'{arch}-apple-ios{ios}'
+    subprocess.run(['xcrun', 'clang', '-target', triple, '-isysroot', sdk, '-c', str(assembly), '-o', str(bound)],
                    check=True)
     late = out / 'obj/NativeAdrenoAccelerator.late.o'
     late.unlink(missing_ok=True)
