@@ -751,8 +751,8 @@ jobs:
           # 1) Download the latest gpu-metal-bundle artifact (curl -L: API 302 ->
           #    blob rejects Accept:application/vnd.github+json with 415).
           ART=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
-            | python3 -c "import sys,json; a=json.load(sys.stdin)['artifacts']; m=[x for x in a if x['name']=='gpu-metal-bundle' and x['status']!='expired']; print(m[0]['id'] if m else '')")
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=gpu-metal-bundle&per_page=100" \
+            | python3 -c "import sys,json; a=json.load(sys.stdin)['artifacts']; m=[x for x in a if not x['expired']]; m.sort(key=lambda x:x['created_at'],reverse=True); print(m[0]['id'] if m else '')")
           test -n "$ART" || { echo "no gpu-metal-bundle artifact found"; exit 1; }
           curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/$ART/zip" \
