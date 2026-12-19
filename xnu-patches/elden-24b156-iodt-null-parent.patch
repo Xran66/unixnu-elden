@@ -1,20 +1,19 @@
 --- a/iokit/Kernel/IODeviceTreeSupport.cpp
 +++ b/iokit/Kernel/IODeviceTreeSupport.cpp
-@@ -1201,7 +1201,17 @@
- IODTGetCellCounts( IORegistryEntry * regEntry,
-     UInt32 * sizeCount, UInt32 * addressCount)
+@@ -606,7 +606,16 @@
+ IODTGetICellCounts( IORegistryEntry * regEntry,
+     UInt32 * iCellCount, UInt32 * aCellCount)
  {
-+	// Elden: the UniXNU ADT is synthesized from a source DTS, not a live
-+	// firmware tree. A node carrying "ranges" can have no parent in the
-+	// IOKit registry plane (copyParentEntry() returns NULL); GetUInt32()
-+	// then dereferences x0 == NULL at IODTGetICellCounts+0x34. Fall back
-+	// to the stock default cell counts when the parent is absent.
++	// Elden: IODTFindInterruptParent() returns NULL for a node that is itself
++	// an interrupt-controller (or has no interrupt parent). GetUInt32(NULL)
++	// dereferences x0 == NULL at IODTGetICellCounts+0x34 (early data abort).
++	// Use the stock defaults for an absent parent: 1 interrupt cell, 0 address cells.
 +	if (NULL == regEntry) {
-+		*sizeCount = 1;
-+		*addressCount = 2;
++		*iCellCount = 1;
++		*aCellCount = 0;
 +		return;
 +	}
- 	if (!GetUInt32( regEntry, gIODTSizeCellKey, sizeCount)) {
- 		*sizeCount = 1;
+ 	if (!GetUInt32( regEntry, gIODTInterruptCellKey, iCellCount)) {
+ 		unexpected( *iCellCount = 1 );
  	}
- 	if (!GetUInt32( regEntry, gIODTAddressCellKey, addressCount)) {
+ 	if (!GetUInt32( regEntry, gIODTAddressCellKey, aCellCount)) {
