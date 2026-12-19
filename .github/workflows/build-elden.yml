@@ -239,10 +239,14 @@ jobs:
           # Clone the pinned Ath12kWifi component source.
           git clone --quiet https://github.com/UniXNU/Ath12kWifi.git ath12k-component
           git -C ath12k-component fetch --quiet --depth 1 origin 5f7f5a8a9f02f7ab45ed10a2f226e348c519a838
-          # The full board repository carries the pinned Peach patches and builder scripts.
-          git clone --quiet https://github.com/jerry-2009/UNIXNU_elden.git elden-board
-          # Use the board repository's own tools so ROOT/parents[1] resolves correctly.
-          python3 elden-board/tools/build_wifi_runtime.py \
+          # Two distinct repos:
+          #   wifi-tools  = jerry-2009/UNIXNU_elden: build_wifi_runtime.py + drivers/EldenWifi/peach + tools/build_support
+          #   elden-board = UniXNU/UniXNU-sheng: carries scripts/build-ath12k-wifi.py at the pinned BOARD
+          #                 commit e893717730 (build_wifi_runtime.py reads it with `git show`).
+          git clone --quiet https://github.com/jerry-2009/UNIXNU_elden.git wifi-tools
+          git clone --quiet https://github.com/UniXNU/UniXNU-sheng.git elden-board
+          # Use the tools repository's builder so ROOT/parents[1] resolves its own dependencies.
+          python3 wifi-tools/tools/build_wifi_runtime.py \
             --component-repository "$GITHUB_WORKSPACE/ath12k-component" \
             --board-repository "$GITHUB_WORKSPACE/elden-board" \
             --linux-archive "$GITHUB_WORKSPACE/linux.tar.gz" \
