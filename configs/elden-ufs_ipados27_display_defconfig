@@ -32,8 +32,8 @@ CONFIG_XNU_SOURCE_STORAGE=y
 # Only the two 544-byte signed headers go into the boot image (bundle 1152 bytes); the 77 MiB and
 # 49 MiB block tables are the OS.vroot / SystemOS.vroot objects of the userdata root image.
 CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"
-CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/sheng-source-storage/libShengSourceStorage.a -Wl,-force_load,{tree}/build/native-aes/libNativeAES.late.a -Wl,-force_load,{tree}/build/adreno830/libEldenAdreno830Metal.a"
-CONFIG_XNU_EXTRA_LD_ARCHIVE_DEPS="{tree}/build/native-aes/libNativeAES.late.a {tree}/build/adreno830/libEldenAdreno830Metal.a"
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/sheng-source-storage/libShengSourceStorage.a -Wl,-force_load,{tree}/build/native-aes/libNativeAES.late.a -Wl,-force_load,{tree}/build/adreno830/libEldenAdreno830Metal.a -Wl,-force_load,{tree}/build/ath12k/libEldenAth12kPeach-24b156.a"
+CONFIG_XNU_EXTRA_LD_ARCHIVE_DEPS="{tree}/build/native-aes/libNativeAES.late.a {tree}/build/adreno830/libEldenAdreno830Metal.a {tree}/build/ath12k/libEldenAth12kPeach-24b156.a"
 # bsd_init's FSIOC_KERNEL_ROOTAUTH seal check fails on an owner-verified root; these accept it only
 # when the root is mounted read-only from the verified UFS window (SourceRootBinding.cpp).
 CONFIG_XNU_OWNER_ROOT_AUDIT=y

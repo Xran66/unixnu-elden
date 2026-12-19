@@ -215,7 +215,7 @@ jobs:
             --out src/drivers/adreno830/EldenAdreno830MetalFirmware.h \
             --check-vendor
 
-      - name: Build Ath12kWifi 125-object runtime archive
+      - name: Build Ath12kWifi Peach runtime archive
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
@@ -236,32 +236,29 @@ jobs:
           PYEOF
           tar xzf wifi-materials.tar.gz -C "$GITHUB_WORKSPACE"
           tar xzf "$GITHUB_WORKSPACE/prepared-peach.tar.gz" -C "$GITHUB_WORKSPACE"
-          # Clone the pinned Ath12kWifi component source.
+          # Pinned Ath12kWifi component source; build_peach_24b156.py archives COMPONENT_REV from it.
           git clone --quiet https://github.com/UniXNU/Ath12kWifi.git ath12k-component
           git -C ath12k-component fetch --quiet --depth 1 origin 5f7f5a8a9f02f7ab45ed10a2f226e348c519a838
-          # Two distinct repos:
-          #   wifi-tools  = jerry-2009/UNIXNU_elden: build_wifi_runtime.py + drivers/EldenWifi/peach + tools/build_support
-          #   elden-board = UniXNU/UniXNU-sheng: carries scripts/build-ath12k-wifi.py at the pinned BOARD
-          #                 commit e893717730 (build_wifi_runtime.py reads it with `git show`).
-          git clone --quiet https://github.com/jerry-2009/UNIXNU_elden.git wifi-tools
-          git clone --quiet https://github.com/UniXNU/UniXNU-sheng.git elden-board
-          # BOARD commit e893717730 is dangling from main (not fetched by a plain
-          # clone) but is still fetchable by sha; fetch it so `git show BOARD:path`
-          # in build_wifi_runtime.py resolves scripts/build-ath12k-wifi.py.
-          git -C elden-board fetch --quiet origin e8937177309d88c93b305a57bad147fd5fac8a86
-          git -C elden-board cat-file -e e8937177309d88c93b305a57bad147fd5fac8a86^{commit}
-          # Use the tools repository's builder so ROOT/parents[1] resolves its own dependencies.
-          python3 wifi-tools/tools/build_wifi_runtime.py \
-            --component-repository "$GITHUB_WORKSPACE/ath12k-component" \
-            --board-repository "$GITHUB_WORKSPACE/elden-board" \
-            --linux-archive "$GITHUB_WORKSPACE/linux.tar.gz" \
-            --supplicant-archive "$GITHUB_WORKSPACE/wpa_supplicant-2.12.tar.gz" \
-            --backport "$GITHUB_WORKSPACE/prepared-peach" \
-            --llvm "$(brew --prefix llvm)/bin" \
-            --kernel-reference "$GITHUB_WORKSPACE/inputs/kernelcache/kernelcache.im4p.decompressed" \
-            --output "$GITHUB_WORKSPACE/wifi-runtime-out"
-          echo "== WiFi runtime built =="
-          cat "$GITHUB_WORKSPACE/wifi-runtime-out/result.json"
+          git -C ath12k-component checkout -q FETCH_HEAD
+          # Work-dir layout expected by drivers/wifi/build_peach_24b156.py (ELDEN_WIFI_WORK_DIR).
+          rm -rf wifi-work
+          mkdir -p wifi-work/linux-runtime-export
+          cp linux.tar.gz wifi-work/linux-runtime-export/linux.tar.gz
+          cp wpa_supplicant-2.12.tar.gz wifi-work/wpa_supplicant-2.12.tar.gz
+          cp -R prepared-peach wifi-work/prepared-peach
+          cp -R src/drivers/wifi/awdl_probe wifi-work/awdl_probe
+          # Canonical fork builder: 126 objects (incl. nw_awdl_probe.c) -> libEldenAth12kPeach-24b156.a.
+          # The archive is force-loaded into the kernel by CONFIG_XNU_EXTRA_LD_ARCHIVES.
+          ELDEN_WIFI_WORK_DIR="$GITHUB_WORKSPACE/wifi-work" \
+          ATH12K_COMPONENT_DIR="$GITHUB_WORKSPACE/ath12k-component" \
+          ELDEN_WIFI_COMPONENT_OVERLAY="$GITHUB_WORKSPACE/src/drivers/wifi/component" \
+          ELDEN_LEGACY_BOARD_DIR="$GITHUB_WORKSPACE/src/third_party/elden-legacy" \
+          python3 src/drivers/wifi/build_peach_24b156.py \
+            --output "$GITHUB_WORKSPACE/wifi-runtime-out" \
+            --skip-supplicant
+          echo "== WiFi Peach runtime archive built =="
+          ls -la "$GITHUB_WORKSPACE/wifi-runtime-out"
+          cat "$GITHUB_WORKSPACE/wifi-runtime-out/runtime-report.json"
         env:
           INPUTS_TOKEN: ${{ secrets.INPUTS_TOKEN }}
 
@@ -290,6 +287,7 @@ jobs:
           export UNIXNU_ELDEN_AES_DONOR="$GITHUB_WORKSPACE/inputs/kernelcache/kernelcache.im4p.decompressed"
           export ELDEN_DRIVERS_DIR="$GITHUB_WORKSPACE/src/drivers"
           export ELDEN_FW_DIR="$GITHUB_WORKSPACE/inputs/firmware"
+          export ELDEN_WIFI_RUNTIME_ARCHIVE="$GITHUB_WORKSPACE/wifi-runtime-out/libEldenAth12kPeach-24b156.a"
           ./unixnu build kernel --skip-prelink \
             --os ipados-27.2.1-24B156 \
             -D "$GITHUB_WORKSPACE/artifacts/24b156/home/board" \

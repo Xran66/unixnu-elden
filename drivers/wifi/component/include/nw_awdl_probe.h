@@ -24,16 +24,26 @@ extern uint8_t nw_awdl_probe_busy;
  *   NW_AWDL_CMD_SCREEN_OFF   : display turned off (arm 1.5s / 10s-xfer dark-suspend)
  *   NW_AWDL_CMD_SCREEN_ON    : display turned on (cancel holdoff / immediate resume)
  *   NW_AWDL_CMD_PM_SUSPEND   : S2Idle pre-WoW suspend request (synchronous teardown)
- *   NW_AWDL_CMD_PM_RESUME    : release PM hold (stays dark-suspended if screenOff) */
-#define NW_AWDL_CMD_ALWAYS_ON  2
-#define NW_AWDL_CMD_SCREEN_OFF 0x100
-#define NW_AWDL_CMD_SCREEN_ON  0x101
-#define NW_AWDL_CMD_PM_SUSPEND 0x102
-#define NW_AWDL_CMD_PM_RESUME  0x103
+ *   NW_AWDL_CMD_OPER_ON      : Apple80211 AWDL oper-mode on (enable the engine)
+ *   NW_AWDL_CMD_OPER_OFF     : Apple80211 AWDL oper-mode off (tear down and park in AS_OFF)
+ *   NW_AWDL_CMD_DEMAND_PULSE : request an immediate presence frame (enable if idle) */
+#define NW_AWDL_CMD_ALWAYS_ON    2
+#define NW_AWDL_CMD_SCREEN_OFF   0x100
+#define NW_AWDL_CMD_SCREEN_ON    0x101
+#define NW_AWDL_CMD_PM_SUSPEND   0x102
+#define NW_AWDL_CMD_PM_RESUME    0x103
+#define NW_AWDL_CMD_OPER_ON      0x104
+#define NW_AWDL_CMD_OPER_OFF     0x105
+#define NW_AWDL_CMD_DEMAND_PULSE 0x106
 void nw_wifi_awdl_probe_set(int enabled);
 void nw_wifi_awdl_set_ops(const struct nw_awdl_ops *ops);
 int nw_wifi_awdl_tx_eth(const uint8_t *eth, uint32_t eth_len);
 int nw_wifi_awdl_service_req(uint8_t is_remove, const uint8_t *data, uint32_t data_len);
+/* AWDL social channel reported through Apple80211 ioctl 129/244/... : channel 6,
+ * 2 GHz / 20 MHz / active (same flags as sheng_wifi_mhz_to_channel(2437, 0)). */
+#define NW_AWDL_CH_2G_6   6u
+#define NW_AWDL_FLAGS_2G  0x0000008Au
+void nw_wifi_awdl_get_channel(uint32_t *channel, uint32_t *flags);
 
 /* Pure-C wire AWDL Service TLV + IOUC 48B circular event ring helpers
  * (shared by nw_awdl_probe.c, WifiNet.cpp, and host unit test test_awdl_tlv.c). */

@@ -484,6 +484,7 @@ enum {
 	AWDL_ACT_NONE = 0,
 	AWDL_ACT_TEARDOWN_DARK,
 	AWDL_ACT_TEARDOWN_PM,
+	AWDL_ACT_TEARDOWN_OFF,
 	AWDL_ACT_RESUME_OPEN
 };
 
@@ -494,6 +495,7 @@ struct awdl_pm_state {
 	uint8_t  susp_mask;     /* AWDL_SUSP_DARK | AWDL_SUSP_PM */
 	uint8_t  has_xfer;      /* 1 once AirDrop rx_data or tx_ok observed while active */
 	uint8_t  pm_pending;    /* 1 when pre-WoW PM suspend requested teardown */
+	uint8_t  disable_req;   /* 1 when AWDL oper-mode off requested a full teardown */
 	uint8_t  open_retries;  /* consecutive transient vdev_up_one failures */
 	uint8_t  busy;          /* mirrors nw_awdl_probe_busy */
 	uint64_t dark_since;    /* ms timestamp when dark_screen transitioned 0->1 */
@@ -619,7 +621,11 @@ static int awdl_pm_on_pm_resume(struct awdl_pm_state *pm)
 
 static int awdl_pm_step_check(const struct awdl_pm_state *pm, uint64_t now)
 {
-	if (!pm || pm->st == AS_OFF || pm->st == AS_ERR || pm->st == AS_SUSPENDED)
+	if (!pm || pm->st == AS_OFF || pm->st == AS_ERR)
+		return AWDL_ACT_NONE;
+	if (pm->disable_req)
+		return AWDL_ACT_TEARDOWN_OFF;
+	if (pm->st == AS_SUSPENDED)
 		return AWDL_ACT_NONE;
 	if (pm->pm_pending)
 		return AWDL_ACT_TEARDOWN_PM;
@@ -795,10 +801,55 @@ void nw_wifi_awdl_probe_set(int enabled)
 			lx_log(6, "ELDEN-AWDL-PROBE: dark-resume");
 		return;
 	}
+	if (enabled == NW_AWDL_CMD_OPER_ON) {
+		p->pm.disable_req = 0u;
+		awdl_pm_enable(&p->pm);
+		nw_awdl_probe_busy = p->pm.busy;
+		return;
+	}
+	if (enabled == NW_AWDL_CMD_OPER_OFF) {
+		/* Apple80211 oper-mode off: let the probe step tear the vdev down
+		 * under wiphy_lock and park the state machine in AS_OFF. */
+		if (p->pm.st == AS_OFF || p->pm.st == AS_ERR) {
+			p->pm.st = AS_OFF;
+			p->pm.disable_req = 0u;
+			p->pm.susp_mask = 0u;
+			p->pm.pm_pending = 0u;
+			p->pm.dark_screen = 0u;
+			p->pm.busy = 0u;
+			nw_awdl_probe_busy = 0u;
+			return;
+		}
+		p->pm.disable_req = 1u;
+		p->pm.busy = 1u;
+		nw_awdl_probe_busy = 1u;
+		return;
+	}
+	if (enabled == NW_AWDL_CMD_DEMAND_PULSE) {
+		if (p->pm.st == AS_OFF || p->pm.st == AS_ERR) {
+			awdl_pm_enable(&p->pm);
+		} else if (p->pm.st == AS_ACTIVE) {
+			p->next_mif = 0u; /* presence frame on the next probe step */
+		} else if (p->pm.st == AS_SUSPENDED && p->pm.susp_mask == 0u) {
+			p->pm.st = AS_OPEN;
+			p->pm.open_retries = 0u;
+			p->pm.busy = 1u;
+		}
+		nw_awdl_probe_busy = p->pm.busy;
+		return;
+	}
 	if (enabled > 0) {
 		awdl_pm_enable(&p->pm);
 		nw_awdl_probe_busy = p->pm.busy;
 	}
+}
+
+void nw_wifi_awdl_get_channel(uint32_t *channel, uint32_t *flags)
+{
+	if (channel)
+		*channel = AWDL_CH;
+	if (flags)
+		*flags = NW_AWDL_FLAGS_2G;
 }
 
 void nw_wifi_awdl_set_ops(const struct nw_awdl_ops *ops)
@@ -1441,15 +1492,37 @@ void nw_awdl_probe_step(struct ieee80211_hw *hw)
 	int pm_act;
 
 	asm("" : "+r"(p));
-	if (p->pm.st == AS_OFF || p->pm.st == AS_ERR || p->pm.st == AS_SUSPENDED ||
+	if (p->pm.st == AS_OFF || p->pm.st == AS_ERR ||
+	    (p->pm.st == AS_SUSPENDED && !p->pm.disable_req) ||
 	    !hw || !hw->priv || nw_wifi_stats.stage < 4)
 		return;
 	ar = ath12k_ah_to_ar(hw->priv, 0);
 	if (!ar || !ar->ab || !ar->wmi || !ar->wmi->wmi_ab) return;
 	now = lx_now_ms();
 
-	/* Check screen-off dark-suspend (>= 1.5s & >= 10s AirDrop xfer idle) and pre-WoW PM teardown. */
+	/* Check oper-mode off, screen-off dark-suspend (>= 1.5s & >= 10s AirDrop
+	 * xfer idle) and pre-WoW PM teardown. */
 	pm_act = awdl_pm_step_check(&p->pm, now);
+	if (pm_act == AWDL_ACT_TEARDOWN_OFF) {
+		if (p->pm.vfl) {
+			if (mutex_is_locked(&hw->wiphy->mtx))
+				return;
+			wiphy_lock(hw->wiphy);
+			vdev_down_all(p);
+			wiphy_unlock(hw->wiphy);
+		}
+		p->pm.st = AS_OFF;
+		p->pm.vfl = 0u;
+		p->pm.disable_req = 0u;
+		p->pm.pm_pending = 0u;
+		p->pm.susp_mask = 0u;
+		p->pm.dark_screen = 0u;
+		p->pm.busy = 0u;
+		p->pm.deadline = 0u;
+		nw_awdl_probe_busy = 0u;
+		lx_log(6, "ELDEN-AWDL-PROBE: AWDL-OFF rx=%u tx=%u", p->rx_data, p->tx_ok);
+		return;
+	}
 	if (pm_act == AWDL_ACT_TEARDOWN_DARK || pm_act == AWDL_ACT_TEARDOWN_PM) {
 		u8 reason = (pm_act == AWDL_ACT_TEARDOWN_PM) ? AWDL_SUSP_PM : AWDL_SUSP_DARK;
 		if (p->pm.vfl) {

@@ -1390,8 +1390,27 @@ def stage_component(out: Path) -> Path:
     nwwifi_c.write_text(nww_txt)
 
     # 11b) R25/R38e runtime patch (6GHz/DFS channels, live phy_mode/bw_mhz, HW TX/RX csum)
+    # The patch file is an external prep artifact that is not always shipped. The fork
+    # carries the post-r25 prepared sources in drivers/wifi/component (src/ + include/),
+    # so when the patch file is absent overlay that snapshot in place of the patch.
     r25_patch = WIFI_ROOT / 'r25-prep/patches/0001-runtime-6ghz-dfs-phymode-csum.patch'
-    subprocess.run(['patch', '-p1', '-d', str(module), '-i', str(r25_patch)], check=True)
+    overlay_dir = os.environ.get('ELDEN_WIFI_COMPONENT_OVERLAY') or ''
+    if r25_patch.is_file():
+        subprocess.run(['patch', '-p1', '-d', str(module), '-i', str(r25_patch)], check=True)
+    elif overlay_dir and (Path(overlay_dir) / 'src').is_dir():
+        overlay_root = Path(overlay_dir)
+        overlaid = 0
+        for sub in ('src', 'include'):
+            for f in sorted((overlay_root / sub).iterdir()):
+                if not f.is_file():
+                    continue
+                dst = module / sub / f.name
+                if not dst.is_file() or dst.read_bytes() != f.read_bytes():
+                    shutil.copyfile(f, dst)
+                    overlaid += 1
+        print(f'[stage] r25 patch absent; overlaid {overlaid} prepared component files from {overlay_root}')
+    else:
+        raise SystemExit(f'r25 patch missing ({r25_patch}) and ELDEN_WIFI_COMPONENT_OVERLAY not set')
 
     # 12) Round 39 Phase 2: Monitor-Free DBS AWDL Engine (100% gated on awdl-probe=1)
     apply_awdl_hooks(module)
@@ -1597,6 +1616,7 @@ def build_kernel_runtime(module: Path, out: Path) -> Path:
         '_nw_wifi_connect', '_nw_wifi_disconnect', '_nw_wifi_tx', '_nw_wifi_status_get', '_nw_wifi_where',
         '_nw_wifi_power', '_nw_wifi_set_power_save', '_nw_wifi_set_screen_off', '_nw_wifi_pm_stats',
         '_nw_wifi_awdl_probe_set', '_nw_wifi_awdl_set_ops', '_nw_wifi_awdl_tx_eth', '_nw_wifi_awdl_service_req',
+        '_nw_wifi_awdl_get_channel', '_nw_wifi_last_wow_reason',
         '_nw_wifi_set_ipv4', '_nw_wifi_pm_config', '_nw_wifi_pm_suspend', '_nw_wifi_pm_resume',
         '_nw_wifi_tx_packet', '_nw_wifi_tx_packet_csum', '_nw_wifi_link_state', '_nw_wifi_tx_reasons',
         '_nw_wifi_buffer_stats_get', '_nw_wifi_buffer_pool_configure', '_nw_wifi_buffer_pool_trim',

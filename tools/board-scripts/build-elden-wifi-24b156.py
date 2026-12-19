@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from kernel_target import ARCH, IOS_VERSION
@@ -47,6 +48,23 @@ SOC_INC = DEVICE / 'soc/sm8750/include'
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SM8750_PLAT_INC = Path(os.environ.get('ELDEN_SM8750_PLAT_INC') or (DEVICE / 'drivers/adreno830/platform/sm8750'))
 NW_ABI_INC = Path(os.environ.get('ELDEN_NW_ABI_INC') or (DEVICE / 'drivers/Ath12kWifi/include'))
+
+# The full Ath12kWifi/Peach runtime archive (126 objects, including nw_awdl_probe.o) is
+# built ahead of time by drivers/wifi/build_peach_24b156.py and handed over through
+# ELDEN_WIFI_RUNTIME_ARCHIVE. Stage it under the tree at the path referenced by
+# CONFIG_XNU_EXTRA_LD_ARCHIVES so the final kernel link force-loads the real runtime
+# instead of falling back to the bring-up weak defaults.
+RUNTIME_ARCHIVE_SRC = os.environ.get('ELDEN_WIFI_RUNTIME_ARCHIVE') or ''
+RUNTIME_ARCHIVE_DST = ROOT / 'build/ath12k/libEldenAth12kPeach-24b156.a'
+if RUNTIME_ARCHIVE_SRC:
+    _src = Path(RUNTIME_ARCHIVE_SRC)
+    if not _src.is_file():
+        raise SystemExit(f'ELDEN_WIFI_RUNTIME_ARCHIVE missing: {_src}')
+    RUNTIME_ARCHIVE_DST.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(_src, RUNTIME_ARCHIVE_DST)
+    print(f'Staged Wi-Fi runtime archive: {RUNTIME_ARCHIVE_DST} ({RUNTIME_ARCHIVE_DST.stat().st_size} B)')
+elif not RUNTIME_ARCHIVE_DST.is_file():
+    raise SystemExit('ELDEN_WIFI_RUNTIME_ARCHIVE not set and no pre-staged libEldenAth12kPeach-24b156.a')
 
 
 def run(cmd, **kw):
