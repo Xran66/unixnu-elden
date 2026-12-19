@@ -1,0 +1,17 @@
+{
+  "inputs": {
+    "kernelcache_sha256": "26766ede824116440f25d3f21392e6a2882a02927643b9abdd7bf92215de2da4",
+    "entry": "com.apple.kernel"
+  },
+  "functions": [
+    {
+      "original": "0xfffffe000b31d174",
+      "original_size": 80,
+      "original_sha256": "01e801ccd3e7dce79ee4578bd8e0f7b595a300caa0c16ea7ea85b1596642f6bf",
+      "native_symbol": "_ubc_upl_abort_range",
+      "evidence": "APFS and lifs each have one branch to this body (prelink stub map before review: apfs 1 site, lifs 1 site). Shape: saves x20=x3(flags) and x19=x0(upl), calls the unmap-range helper with an out flag at sp+0xc, and when (flags & 8) and the flag is set, calls the range-done helper with x0=upl; returns the saved x0. Matches bsd/vfs/ubc_subr.c ubc_upl_abort_range(upl, offset, count, flags) and the native body of _ubc_upl_abort_range (unique relocation-normalized shape; prior native build 0xfffffff00784aa34)."
+    }
+  ],
+  "data": [],
+  "sites": []
+}

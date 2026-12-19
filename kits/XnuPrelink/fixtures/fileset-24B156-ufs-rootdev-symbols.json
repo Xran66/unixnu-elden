@@ -1,8 +1,7 @@
 {
   "inputs": {
     "kernelcache_sha256": "26766ede824116440f25d3f21392e6a2882a02927643b9abdd7bf92215de2da4",
-    "entry": "com.apple.kernel",
-    "native_sha256": "61dfe19d2a73fc5389f43f32873295d8a024343ccab455c4cc42c74c9dc57862"
+    "entry": "com.apple.kernel"
   },
   "functions": [],
   "sites": [
