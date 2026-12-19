@@ -264,6 +264,7 @@ patch_series = [
   "device:patches/xnu/series",
   "os:patches/xnu/series",
   "device:patches/xnu/arm64e-console-series",
+  "device:patches/xnu/release-series",
 ]
 archives = [
   "build-corecrypto-14.py",
@@ -294,8 +295,8 @@ archives = [
   # Builds build/adreno830/libEldenAdreno830Metal.a (generic A830 core + Elden board glue).
   "build-elden-adreno830.py",
   # Symbol-bearing RELEASE comparison kernel read by the prelink step (--fileset-reference);
-  # same position as UniXNU-sheng's iPadOS 27 archives.
-  "build-fileset-release-reference.py --tree . --lto",
+  # same position as UniXNU-sheng's iPadOS 27 archives. Wrapper prints the link log on failure.
+  "build-fileset-reference-elden.py",
 ]
 
 [os_overrides."ipados-27.2.1-24B156".kernel.prelink]

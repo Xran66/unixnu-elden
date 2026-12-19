@@ -45,6 +45,10 @@ cp "$SRC/xnu-patches/series" "$BOARD/patches/xnu/series"
 cp "$SRC/xnu-patches/arm64e-console-series" "$BOARD/patches/xnu/arm64e-console-series"
 # the generic [kernel] section names a console-series; provide the arm64e series
 cp "$SRC/xnu-patches/arm64e-console-series" "$BOARD/patches/xnu/console-series"
+# RELEASE-only compat patches (listed in the kernel patch series after the console series;
+# needed by the RELEASE fileset-reference comparison kernel the prelink step reads).
+cp "$SRC/xnu-patches/release"/*.patch "$BOARD/patches/xnu/"
+ls "$SRC/xnu-patches/release"/*.patch | xargs -n1 basename > "$BOARD/patches/xnu/release-series"
 
 # --- device tree / soc --------------------------------------------------------
 cp "$SRC/dts"/* "$BOARD/dts/"
