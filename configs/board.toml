@@ -316,11 +316,10 @@ text_fixups = [
 
 [os_overrides."ipados-27.2.1-24B156".payload.adt]
 packed_data_ramdisk = true
-# FULL-FEATURES-24B156: let DarwinBoot fill the excluded-gap and outside-bank
-# tables and let the kernel adopt the remaining ~12 GiB of fragmented RAM.
-owned_memory_excluded_ranges = 64
-loader_inputs = true
-owned_memory_outside_ranges = 64
+# NOTE: the excluded/outside memory tables were removed after the first
+# full-feature boot hit an early IOKit data abort in IODTGetICellCounts
+# (t=+0). They are non-essential for the first functional boot; reintroduce
+# only after the ADT/DarwinBoot table filling is verified separately.
 
 [os_overrides."ipados-27.2.1-24B156".userdata]
 # LUN 0 userdata partition measured on the 12+256 TB322FC (GPT: 5972392..41467898, 135.40 GiB):
