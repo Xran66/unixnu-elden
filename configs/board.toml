@@ -201,7 +201,7 @@ panic_screen = false
 # together with the verified-root hash tables and a qualified boot path.
 # Prelinked 24B156 MH_FILESET kernel.macho is 96,092,160 B (91.6 MiB span); the
 # macOS line RAM-booted a 112 MiB FAT payload successfully.
-size_mib = 128
+size_mib = 192
 # Arrays replace the inherited value: keep the base arguments. elden-gop-console=1
 # routes the console to the inherited GOP framebuffer (elden-gop-console.patch);
 # -enable_kprintf_spam opens the kprintf gate so early output and panics show.
@@ -233,6 +233,14 @@ kernel_args = [
   "elden-wdog-keepalive=1",
   "autoreset=180",
   "elden-panic-fastboot=1",
+  # 12+256 reference unit (userdata shrunk by prior darwin partitions): SHNGROOT 15.14 GiB,
+  # data_gib=120, data_first_lba=10009658, log-reserve=0 (tools/calc_sku_layout.py).
+  # First-install boot: data-reset=1 initializes the persistent SHNGDATA tail once; remove it
+  # for subsequent boots (keep native-source-storage/native-ufs-root/data-persist=2/data-fua=1/log-reserve=0).
+  "data-persist=2",
+  "data-fua=1",
+  "log-reserve=0",
+  "data-reset=1",
 ]
 # VROOTB01 bundle of the OS/SystemOS signed headers; DarwinBoot places it and writes
 # /chosen/memory-map/RootPolicies. Built with the kernel; never swap one without the other.
@@ -240,6 +248,12 @@ root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
 
 [os_overrides."ipados-27.2.1-24B156".payload.adt]
 packed_data_ramdisk = true
+
+[os_overrides."ipados-27.2.1-24B156".userdata]
+# LUN 0 userdata partition measured on the 12+256 TB322FC (GPT: 5972392..41467898, 135.40 GiB):
+# a prior darwin install carved darwin/darwin_var/darwin_nvram from the tail.
+first_lba = 5972392
+last_lba = 41467898
 
 [os_overrides."ipados-27.2.1-24B156".adt.defaults.u32]
 sleep-disabled = 1
