@@ -235,7 +235,12 @@ kernel_args = [
   "elden-usb-early=1",
   "elden-wdog-keepalive=1",
   "autoreset=180",
-  "elden-panic-fastboot=1",
+  # DIAG: elden-panic-fastboot removed so a panic HALTS instead of instantly
+  # resetting to fastboot. The USB CDC console (COM9) takes ~38 s to enumerate;
+  # the panic diagnostics patch already dumps the full debug_buf (incl.
+  # backtrace) but the instant reset kills it first. With this off, the 180 s
+  # autoreset window lets the host read the complete panic log. Restore after
+  # the early IOKit data abort is diagnosed.
   # 12+256 reference unit: SHNGROOT 15.14 GiB, data_gib=120, data_first_lba=10009658.
   # data-reset=1 is FIRST-INSTALL ONLY (initializes the persistent SHNGDATA tail once);
   # remove it for subsequent boots.
