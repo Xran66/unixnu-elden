@@ -321,7 +321,7 @@ jobs:
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
-            F=$(ls out/elden/*/*/kernel/kernel.failed.json 2>/dev/null | head -1 || true)
+            F=$(ls "$GITHUB_WORKSPACE"/out/elden/*/*/kernel/kernel.failed.json 2>/dev/null | head -1 || true)
             if [ -n "$F" ]; then
               python3 - "$F" <<'PYEOF'
           import json, sys
