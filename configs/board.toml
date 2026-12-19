@@ -151,7 +151,7 @@ size_mib = 56
 loader = "firmware"
 title = "ELDEN 2.3 INITRD 56M"
 timeout = -1
-dram_size = "0x10000000"
+dram_size = "0x180000000"
 panic_screen = false
 kernel_args = [
   "-v",
@@ -164,7 +164,7 @@ kernel_args = [
 [payload.adt]
 chip_id = "207"
 unique_chip_id = "required"
-owned_memory_size = "0x10000000"
+owned_memory_size = "0x180000000"
 
 [adt.defaults.u32]
 # Suspend is not implemented for the first boot-CPU milestone.
@@ -326,10 +326,25 @@ text_fixups = [
 
 [os_overrides."ipados-27.2.1-24B156".payload.adt]
 packed_data_ramdisk = true
-# NOTE: the excluded/outside memory tables were removed after the first
-# full-feature boot hit an early IOKit data abort in IODTGetICellCounts
-# (t=+0). They are non-essential for the first functional boot; reintroduce
-# only after the ADT/DarwinBoot table filling is verified separately.
+# MEMORY-12G: the elden 12 GiB map is fragmented (10 runs below 4 GiB, 4 above),
+# so a single contiguous 256 MiB window (DarwinBoot's default) leaves XNU with
+# almost no free pages: the first full-feature boot died in kminit with
+# "memorystatus: System is unhealthy! available_pages: 30".
+# A 6 GiB window is the ceiling for XNU's 4 KiB bootstrap tables (DarwinBoot
+# README); it spans the high bank, and the excluded-range table records every
+# hole and firmware reservation inside it so XNU skips those pages.
+owned_memory_size = "0x180000000"
+owned_memory_excluded_ranges = 64
+# Record where the payload RAM disk and initrd buffer sit in the firmware map;
+# with the excluded table the verified input's whole pages inside the window
+# count as usable memory.
+loader_inputs = true
+# No outside table: the window starts at the high bank (0x8_8000_0000) and
+# /chosen/dram-base names the same address, so no free run sits below it
+# (window-outside-memory-adoption accepts only base >= gDramBase). The low
+# bank's 1.33 GiB is left to the firmware; enabling it would need a separate
+# dram-base and a window that spans both banks, which the 6 GiB table ceiling
+# rules out.
 
 [os_overrides."ipados-27.2.1-24B156".userdata]
 # LUN 0 userdata partition measured on the 12+256 TB322FC (GPT: 5972392..41467898, 135.40 GiB):

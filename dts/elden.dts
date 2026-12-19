@@ -9,14 +9,23 @@
 	model = "Lenovo Legion Y700 Gen 4";
 	compatible = "lenovo,elden", "qcom,sm8750";
 
-	// The initial XNU handoff uses 256 MiB of the UEFI DXE heap. The live
-	// 12 GiB elden FDT places the Android initrd at B74AC000-B7FFEE30, so the
-	// former A8000000 "Kernel" carveout is not safe for a RAM-boot payload.
-	// C2400000 starts after the source-described ramoops region and remains
-	// below the hwfence reservation at D4E23000.
-	memory@c2400000 {
+	// MEMORY-12G: the handoff declares the HIGH DRAM bank, not a 256 MiB slice
+	// of the low one. The live 12 GiB elden FDT is fragmented (10 runs below
+	// 4 GiB, then 0x8_8000_0000 + 0x2f900000, 0x8_b000_0000 + 0x07500000,
+	// 0x8_c000_0000 + 0xc0000000 and 0x9_8000_0000 + 0x80000000); the low runs
+	// total only 1.33 GiB and cannot hold a 6 GiB window, while the high bank
+	// holds 5.86 GiB. A 256 MiB window (the previous C2400000 slice) left XNU
+	// with almost no free pages, so bsd_init died in kminit with
+	// "memorystatus: System is unhealthy! available_pages: 30".
+	// DarwinBoot picks the start with the most usable memory inside the window
+	// and records the holes through /chosen/darwinboot-memory-excluded, so the
+	// two reserved gaps inside this span (0x8_af900000..0x8_b000_0000 and
+	// 0x8_b7500000..0x8_c000_0000) are skipped instead of mapped.
+	// 6 GiB is the ceiling: XNU's 4 KiB bootstrap tables cannot map more
+	// (DarwinBoot README).
+	memory@880000000 {
 		device_type = "memory";
-		reg = <0x0 0xc2400000 0x0 0x10000000>;
+		reg = <0x8 0x80000000 0x1 0x80000000>;
 	};
 };
 
