@@ -13,6 +13,13 @@ on:
           - gpu-metal
           - image
           - all
+      userdata:
+        description: "image job: also (re)build the SHNGROOT userdata image from the IPSW"
+        type: choice
+        default: "false"
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: read
@@ -515,8 +522,8 @@ jobs:
             device-identity.env
           key: elden-data-seed-24b156-120g-v1
 
-      - name: Download 24B156 IPSW (cache miss)
-        if: steps.seed-cache.outputs.cache-hit != 'true'
+      - name: Download 24B156 IPSW (cache miss or userdata requested)
+        if: ${{ steps.seed-cache.outputs.cache-hit != 'true' || inputs.userdata == 'true' }}
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
@@ -576,6 +583,44 @@ jobs:
             data-seed-120g.dbr
             device-identity.env
           key: elden-data-seed-24b156-120g-v1
+
+      # Decrypt the OS and SystemOS disk images once, then shrink the IPSW to a stub
+      # (BuildManifest.plist only) and drop the AEA archives: the runner disk had only
+      # ~39 GiB free and userdata-root.img alone is 15.14 GiB.
+      - name: Decrypt userdata OS images and free IPSW disk space
+        if: ${{ steps.seed-cache.outputs.cache-hit != 'true' || inputs.userdata == 'true' }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/unixnu"
+          export UNIXNU_OUT="$GITHUB_WORKSPACE/out"
+          export BOARD="$GITHUB_WORKSPACE/artifacts/24b156/home/board"
+          export IPSW="$GITHUB_WORKSPACE/ipsw.ipsw"
+          python3 - <<'PY'
+          import os, sys, zipfile
+          sys.path.insert(0, 'scripts')
+          from unixnu import cli, ipsw
+          from unixnu.config import Context
+          args = cli.parser().parse_args(['build', 'userdata', '--os', 'ipados-27.2.1-24B156',
+                                          '-D', os.environ['BOARD'], '--ipsw', os.environ['IPSW'], '--dry-run'])
+          ctx = Context(args)
+          source = ipsw.Ipsw(ctx)
+          for name in ('OS', 'Cryptex1,SystemOS'):
+              p = source.disk_image(name)
+              print('decrypted', name, p, p.stat().st_size)
+          with zipfile.ZipFile(os.environ['IPSW']) as z:
+              manifest = z.read('BuildManifest.plist')
+          stub = os.environ['IPSW'] + '.stub'
+          with zipfile.ZipFile(stub, 'w', zipfile.ZIP_STORED) as out:
+              out.writestr('BuildManifest.plist', manifest)
+          os.replace(stub, os.environ['IPSW'])
+          for f in source.cache.glob('*.dmg.aea'):
+              f.unlink()
+              print('removed', f.name)
+          print('stub ipsw bytes', os.path.getsize(os.environ['IPSW']))
+          PY
+          rm -f "$GITHUB_WORKSPACE/out/ipsw/24B156/"*.partial 2>/dev/null || true
+          du -sh "$GITHUB_WORKSPACE/out/ipsw/24B156" "$GITHUB_WORKSPACE/ipsw.ipsw" || true
+          df -h "$GITHUB_WORKSPACE" || true
 
       - name: Read Data seed UUID and per-unit chip id
         run: |
@@ -713,15 +758,15 @@ jobs:
           ls -la "$KWORK/payload"
           cat "$KWORK/payload/payload.json"
 
-      - name: Build SHNGROOT v2 userdata image (needs IPSW; best effort)
-        continue-on-error: true
+      - name: Build SHNGROOT v2 userdata image
+        if: ${{ steps.seed-cache.outputs.cache-hit != 'true' || inputs.userdata == 'true' }}
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/unixnu"
-          if [ ! -f "$GITHUB_WORKSPACE/ipsw.ipsw" ]; then
-            echo "IPSW not present this run (seed cache hit); skipping userdata image"
-            exit 0
-          fi
+          KWORK="$GITHUB_WORKSPACE/out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display"
+          # The kernel build outputs are no longer needed; free ~GBs before writing the 15.14 GiB image.
+          rm -rf "$KWORK/tree"
+          df -h "$GITHUB_WORKSPACE" || true
           ./unixnu build userdata \
             --os ipados-27.2.1-24B156 \
             -D "$GITHUB_WORKSPACE/artifacts/24b156/home/board" \
@@ -729,7 +774,29 @@ jobs:
             --object "OS.vroot=$GITHUB_WORKSPACE/inputs/vroot/OS.vroot.bin" \
             --object "SystemOS.vroot=$GITHUB_WORKSPACE/inputs/vroot/SystemOS.vroot.bin" \
             2>&1 | tee "$GITHUB_WORKSPACE/userdata-build.log"
-          ls -la "$GITHUB_WORKSPACE/out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/userdata"
+          ls -la "$KWORK/userdata"
+
+      - name: Verify SHNGROOT userdata image report
+        if: ${{ steps.seed-cache.outputs.cache-hit != 'true' || inputs.userdata == 'true' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+          import os
+          kw = Path(os.environ['GITHUB_WORKSPACE']) / 'out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/userdata'
+          r = json.loads((kw / 'userdata-root.json').read_text())
+          print('image_bytes', r['image_bytes'], 'sha256', r['image_sha256'])
+          print('windows', json.dumps(r['windows'], indent=1))
+          print('objects', json.dumps(r['objects'], indent=1))
+          img = kw / 'userdata-root.img'
+          assert img.stat().st_size == r['image_bytes'] == 16256073728, img.stat().st_size
+          with img.open('rb') as f:
+              hdr = f.read(32)
+          assert hdr[:8] == b'SHNGROOT' and struct.unpack_from('<I', hdr, 8)[0] == 2, hdr[:16]
+          assert len(r['windows']) == 2 and len(r['objects']) == 2
+          print('SHNGROOT v2 structure verified')
+          PY
 
       - name: Upload Data seed
         if: always()
@@ -762,16 +829,15 @@ jobs:
             out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/payload/payload.json
           if-no-files-found: ignore
 
-      - name: Upload SHNGROOT userdata image (best effort, large)
-        continue-on-error: true
-        if: always()
+      - name: Upload SHNGROOT userdata image
+        if: ${{ steps.seed-cache.outputs.cache-hit != 'true' || inputs.userdata == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: elden-userdata-root
           path: |
             out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/userdata/userdata-root.img
             out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/userdata/userdata-root.json
-          if-no-files-found: ignore
+          if-no-files-found: error
 
       - name: Collect image logs
         if: always()

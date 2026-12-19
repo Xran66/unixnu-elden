@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MU = ROOT / "third_party" / "mu_wide_platforms"
-SOURCE = ROOT / "patches/overlays/mu_wide_platforms/BootShim/BootShim.S"
+SOURCE = ROOT / "overlays/mu_wide_platforms/BootShim/BootShim.S"
 OUTPUT = MU / "BootShim" / "BootShim.bin"
 UEFI_BASE = 0xFF300000
 UEFI_SIZE = 0x00400000
