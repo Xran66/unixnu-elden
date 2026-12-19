@@ -18,12 +18,14 @@ struct nw_awdl_ops {
 
 extern uint8_t nw_awdl_probe_busy;
 /* Control commands for nw_wifi_awdl_probe_set(int cmd):
- *   0                      : disabled (inert)
- *   1                      : enable AWDL engine (awdl-probe=1)
- *   NW_AWDL_CMD_SCREEN_OFF : display turned off (arm 1.5s / 10s-xfer dark-suspend)
- *   NW_AWDL_CMD_SCREEN_ON  : display turned on (cancel holdoff / immediate resume)
- *   NW_AWDL_CMD_PM_SUSPEND : S2Idle pre-WoW suspend request (synchronous teardown)
- *   NW_AWDL_CMD_PM_RESUME  : release PM hold (stays dark-suspended if screenOff) */
+ *   0                        : disabled (inert)
+ *   1                        : enable AWDL engine (awdl-probe=1)
+ *   NW_AWDL_CMD_ALWAYS_ON    : enable AWDL engine in always-on mode (awdl-probe>=2)
+ *   NW_AWDL_CMD_SCREEN_OFF   : display turned off (arm 1.5s / 10s-xfer dark-suspend)
+ *   NW_AWDL_CMD_SCREEN_ON    : display turned on (cancel holdoff / immediate resume)
+ *   NW_AWDL_CMD_PM_SUSPEND   : S2Idle pre-WoW suspend request (synchronous teardown)
+ *   NW_AWDL_CMD_PM_RESUME    : release PM hold (stays dark-suspended if screenOff) */
+#define NW_AWDL_CMD_ALWAYS_ON  2
 #define NW_AWDL_CMD_SCREEN_OFF 0x100
 #define NW_AWDL_CMD_SCREEN_ON  0x101
 #define NW_AWDL_CMD_PM_SUSPEND 0x102

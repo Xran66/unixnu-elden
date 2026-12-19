@@ -117,6 +117,7 @@ void nw_wifi_set_ipv4(uint32_t ipv4_be);                  /* supply en0 IPv4 add
 void nw_wifi_pm_config(uint32_t wow_flags, uint32_t extra_events, uint32_t pat_mask);
 int nw_wifi_pm_suspend(int enable_wow_wake);              /* worker-only: enter WoWLAN + MHI M3 (0 on success) */
 int nw_wifi_pm_resume(void);                              /* worker-only: exit MHI M3 + WoWLAN (0 on success) */
+uint32_t nw_wifi_last_wow_reason(void);                   /* reason of the last WoW wake (0 = none); valid after pm_resume */
 int nw_wifi_tx(const uint8_t *eth, size_t len);                          /* 0 queued */
 /* A successful queue takes ownership; release runs once on the wireless worker.
  * A rejected queue leaves ownership with the caller. No payload copy here. */
