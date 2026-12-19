@@ -12,6 +12,7 @@ on:
           - kernel-prelink
           - gpu-metal
           - image
+          - uefi
           - all
       userdata:
         description: "image job: also (re)build the SHNGROOT userdata image from the IPSW"
@@ -121,7 +122,7 @@ jobs:
           if-no-files-found: ignore
 
   kernel:
-    if: ${{ inputs.job != 'gpu-metal' && inputs.job != 'image' }}
+    if: ${{ inputs.job != 'gpu-metal' && inputs.job != 'image' && inputs.job != 'uefi' }}
     runs-on: xcode-27
     timeout-minutes: 360
     env:
@@ -851,4 +852,226 @@ jobs:
             payload-build.log
             userdata-build.log
             out/elden/ipados-27.2.1-24B156/elden-ufs_ipados27_display/logs/**
+          if-no-files-found: ignore
+
+  # Build the stripped RELEASE UEFI firmware (SILICIUM_UEFI-release-v2.fd, 4 MiB) from
+  # pinned mu_wide_platforms + UniXNU + DarwinBoot + uefi/overlays + uefi/patches, then
+  # pack the latest image job's boot payload into an Android boot v4 ram.img
+  # (gzip(BootShim + FD + payload), empty ramdisk) with build_phase2_image.py.
+  uefi:
+    if: ${{ inputs.job == 'uefi' }}
+    runs-on: xcode-27
+    timeout-minutes: 360
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Host tools
+        run: |
+          set -euo pipefail
+          brew install llvm lld cmake ninja pkgconf bison unifdef zstd openssl@3 lz4 blacktop/tap/ipsw
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "llvm bin:"; ls "$(brew --prefix llvm)/bin" | grep -E '^(clang|clang\+\+|llvm-lib|llvm-rc|llvm-objcopy|llvm-ar|lld-link)$' || true
+          echo "lld bin:"; ls "$(brew --prefix lld)/bin" || true
+          df -h "$GITHUB_WORKSPACE" || true
+
+      - name: Restore Mu CryptoDriver binaries cache
+        id: crypto-cache
+        uses: actions/cache@v4
+        with:
+          path: crypto
+          key: mu-crypto-bin-v1.1.3
+
+      - name: Fetch pinned UEFI sources
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          git_fetch() {
+            local dir="$1" url="$2" sha="$3"
+            rm -rf "$dir"
+            git init -q "$dir"
+            git -C "$dir" remote add origin "$url"
+            for a in 1 2 3 4 5; do
+              if git -C "$dir" -c http.sslBackend=openssl fetch -q --depth 1 origin "$sha"; then break; fi
+              echo "fetch retry $a for $dir"; sleep 6
+            done
+            git -C "$dir" checkout -q --detach FETCH_HEAD
+            echo "$dir @ $(git -C "$dir" rev-parse --short HEAD)"
+          }
+          git_fetch UniXNU https://github.com/UniXNU/UniXNU.git 563595abedfdfa413ad583b66b6176d82007e633
+          for a in 1 2 3; do
+            if git -C UniXNU -c http.sslBackend=openssl submodule update --init --recursive --quiet; then break; fi
+            echo "UniXNU submodule retry $a"; sleep 6
+          done
+          echo "DarwinBoot @ $(git -C UniXNU/drivers/DarwinBoot rev-parse --short HEAD)"
+          git_fetch mu-wide https://github.com/sunflower2333/mu_wide_platforms.git 3e1d052064beb6e59cda3cfba87d50e6cc088174
+          cd mu-wide
+          SUBS="Common/MU Common/MU_TIANO Common/MU_OEM_SAMPLE Silicon/Arm/MU_TIANO Binaries Features/DFCI Features/CONFIG Platforms/CranePkg Platforms/SurfaceDuoACPI Platforms/OpensslPkg/Library/OpensslLib/openssl"
+          for a in 1 2 3; do
+            if git -c http.sslBackend=openssl submodule update --init --recursive --quiet; then break; fi
+            echo "mu-wide submodule retry $a"; sleep 6
+          done
+          for s in $SUBS; do
+            printf '%-60s %s files\n' "$s" "$(find "$s" -type f 2>/dev/null | wc -l | tr -d ' ')"
+          done
+          cd ..
+          # MU_BASECORE pinned to microsoft/mu_basecore @cfb93724 (release/202608)
+          git_fetch mu-wide/MU_BASECORE https://github.com/microsoft/mu_basecore.git cfb93724a06ff86ff5ba971413368a7809ee42a5
+
+      - name: Download Mu CryptoDriver binaries (cache miss)
+        if: steps.crypto-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          rm -rf crypto && mkdir -p crypto
+          curl -fL --retry 4 --retry-delay 10 -o crypto.zip \
+            "https://github.com/microsoft/mu_crypto_release/releases/download/v1.1.3/Mu_CryptoBin_v1_1_3.zip"
+          ls -la crypto.zip
+          unzip -q -o crypto.zip -d crypto
+          rm -f crypto.zip
+          ls -la crypto/Driver/Bin/CryptoDriver.inc.dsc
+
+      - name: Save Mu CryptoDriver cache
+        if: success() && steps.crypto-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: crypto
+          key: mu-crypto-bin-v1.1.3
+
+      - name: Apply overlays and patches
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          cp -R src/uefi/overlays/mu_wide_platforms/. mu-wide/
+          cp -R src/uefi/overlays/UniXNU/. UniXNU/
+          mkdir -p mu-wide/Platforms/EldenPhase2Pkg
+          cp src/uefi/drivers/EldenPayloadDxe/* mu-wide/Platforms/EldenPhase2Pkg/
+          git -C UniXNU apply "$GITHUB_WORKSPACE/src/uefi/patches/uefi/0003-uefi-stuck-key-resilience.patch"
+          git -C UniXNU apply "$GITHUB_WORKSPACE/src/uefi/patches/uefi/elden-fastboot-menu-action.patch"
+          git -C UniXNU/drivers/DarwinBoot apply "$GITHUB_WORKSPACE/src/uefi/patches/darwinboot/elden-ledger-and-appos.patch"
+          sha256sum mu-wide/Platforms/PakalaPkg/Device/lenovo-y700g4/PatchedBinaries/PmicDxeLa.efi
+          mkdir -p src/uefi/third_party
+          ln -sfn "$GITHUB_WORKSPACE/mu-wide" src/uefi/third_party/mu_wide_platforms
+          ln -sfn "$GITHUB_WORKSPACE/UniXNU" src/uefi/third_party/UniXNU
+          ls -la src/uefi/third_party/
+
+      - name: Build UEFI firmware (EDK2, CLANGPDB, ELDEN_PHASE2)
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          TC="$GITHUB_WORKSPACE/tc"
+          mkdir -p "$TC"
+          for d in "$(brew --prefix llvm)/bin" "$(brew --prefix lld)/bin"; do
+            for f in "$d"/*; do ln -sf "$f" "$TC/$(basename "$f")"; done
+          done
+          [ -e "$TC/lld-link" ] || ln -sf "$(brew --prefix lld)/bin/lld" "$TC/lld-link"
+          [ -e "$TC/llvm-lib" ] || ln -sf "$(brew --prefix llvm)/bin/llvm-ar" "$TC/llvm-lib"
+          for t in clang lld-link llvm-lib llvm-rc llvm-objcopy llvm-ar; do
+            printf '%-14s -> %s\n' "$t" "$(readlink "$TC/$t" 2>/dev/null || echo MISSING)"
+          done
+          python3 -m pip install --quiet -r mu-wide/MU_BASECORE/pip-requirements.txt || \
+            python3 -m pip install --quiet edk2-pytool-library edk2-pytool-extensions antlr4-python3-runtime==4.13.2
+          make -C mu-wide/MU_BASECORE/BaseTools/Source/C -j"$(sysctl -n hw.ncpu)" 2>&1 | tail -5
+          python3 src/uefi/scripts/build_direct_edk2.py \
+            --target DEBUG --toolchain "$TC" --crypto-path "$GITHUB_WORKSPACE/crypto" \
+            --jobs "$(sysctl -n hw.ncpu)" --define ELDEN_PHASE2=1 \
+            2>&1 | tee "$GITHUB_WORKSPACE/uefi-build.log"
+          FD=mu-wide/Build/PakalaPkg/DEBUG_CLANGPDB/FV/SM8750_EFI.fd
+          ls -la "$FD"
+          cp "$FD" "$GITHUB_WORKSPACE/SILICIUM_UEFI-release-v2.fd"
+          python3 - <<'PY'
+          import os, hashlib
+          p='SILICIUM_UEFI-release-v2.fd'
+          n=os.path.getsize(p)
+          print('fd bytes', n, 'sha256', hashlib.sha256(open(p,'rb').read()).hexdigest())
+          assert n == 0x400000, n
+          PY
+
+      - name: Pack ram.img (Android boot v4, embed payload)
+        env:
+          INPUTS_TOKEN: ${{ secrets.INPUTS_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          python3 - <<'PY'
+          import json, os, urllib.request, zipfile
+          tok = os.environ['INPUTS_TOKEN']
+          def api(url, accept='application/vnd.github+json'):
+              return urllib.request.urlopen(urllib.request.Request(url, headers={
+                  'Authorization': 'Bearer ' + tok, 'Accept': accept, 'User-Agent': 'y700'}))
+          arts = json.load(api('https://api.github.com/repos/Xran66/unixnu-elden/actions/artifacts?per_page=100'))['artifacts']
+          cands = [a for a in arts if a['name'] == 'elden-boot-payload' and not a['expired']]
+          cands.sort(key=lambda a: a['created_at'], reverse=True)
+          assert cands, 'no elden-boot-payload artifact found'
+          a = cands[0]
+          print('using elden-boot-payload artifact', a['id'], a['created_at'], a['size_in_bytes'])
+          os.makedirs('payload-dl', exist_ok=True)
+          with api(a['archive_download_url'], 'application/octet-stream') as r, open('payload-dl.zip', 'wb') as f:
+              while True:
+                  c = r.read(16 << 20)
+                  if not c: break
+                  f.write(c)
+          with zipfile.ZipFile('payload-dl.zip') as z:
+              print('payload zip:', z.namelist())
+              for n in z.namelist():
+                  if n.endswith('payload.img') or n.endswith('payload.json'):
+                      z.extract(n, 'payload-dl')
+          for root, _, files in os.walk('payload-dl'):
+              for n in files:
+                  if n == 'payload.img':
+                      print('payload.img at', os.path.join(root, n), os.path.getsize(os.path.join(root, n)))
+          PY
+          PAYLOAD=$(find payload-dl -name payload.img | head -1)
+          cp "$PAYLOAD" payload.img
+          python3 src/uefi/scripts/build_phase2_image.py --kind boot --embed-payload --header-version 4 \
+            --fd "$GITHUB_WORKSPACE/SILICIUM_UEFI-release-v2.fd" \
+            --payload "$GITHUB_WORKSPACE/payload.img" \
+            --work "$GITHUB_WORKSPACE/ram-work" \
+            --clang "$(brew --prefix llvm)/bin/clang" \
+            --output "$GITHUB_WORKSPACE/ram.img" 2>&1 | tee "$GITHUB_WORKSPACE/ram-build.log"
+          python3 - <<'PY'
+          import os, hashlib
+          p = 'ram.img'
+          n = os.path.getsize(p)
+          h = hashlib.sha256(open(p, 'rb').read()).hexdigest()
+          print('ram.img', n, 'bytes sha256', h, 'headroom', 100663296 - n)
+          assert n <= 100663296, f'ram.img {n} exceeds the 96 MiB boot_a limit'
+          open('ram.info.txt', 'w').write(f'bytes={n}\nsha256={h}\nheadroom={100663296 - n}\n')
+          PY
+
+      - name: Upload UEFI firmware
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elden-uefi-fd
+          path: SILICIUM_UEFI-release-v2.fd
+          if-no-files-found: ignore
+
+      - name: Upload ram.img
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elden-ram-img
+          path: |
+            ram.img
+            ram.info.txt
+          if-no-files-found: ignore
+
+      - name: Collect UEFI logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elden-uefi-logs
+          path: |
+            uefi-build.log
+            ram-build.log
           if-no-files-found: ignore
