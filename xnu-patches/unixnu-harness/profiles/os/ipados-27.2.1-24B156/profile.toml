@@ -39,9 +39,11 @@ regression_policy = "scripts/policies/ipados-27.2.1-24B156/prelink-regression.js
 # same 8-instruction body and the same -0x7b8 call distance in 24B156).
 "early_security_init" = "com.apple.driver.AppleMobileFileIntegrity=0xfffffe00092a1f10"
 # The fileset-reference comparison kernel (RELEASE mach.release.bcm2837.unstripped.noctf)
-# is not part of this source-only snapshot. Without it emit_prelink.py pairs by symbol
-# names when the 24B156 kernelcache is symbol-bearing, so drop the reference argument.
-"extra_args" = ["--allow-missing", "--split-text-const"]
+# is built during the kernel archives by
+# scripts/build-fileset-release-reference.py --tree . --lto (board.toml [kernel] archives).
+# With it emit_prelink.py pairs kext references by code shape too, which is what the
+# regression policy (missing=0, stubbed=5) was qualified against.
+"extra_args" = ["--fileset-reference", "build/xnu/fileset-reference/mach.release.bcm2837.unstripped.noctf", "--allow-missing", "--split-text-const"]
 # The 24A446 root set + USB-C Host OTG Phase 2 (IOUSBHostFamily/AppleUSBXHCI/HID/MassStorage/SCSI) + lifs,
 # excluding AppleOnboardSerial & AppleSMC (saving ~1.54 MiB). com.apple.iokit.IONetworkingFamily stays dropped.
 "roots" = ["com.apple.AppleFSCompression.AppleFSCompressionTypeZlib", "com.apple.driver.AppleARMPlatform", "com.apple.driver.AppleARMWatchdogTimer", "com.apple.driver.AppleAudioClockLibs", "com.apple.driver.AppleEffaceableStorage", "com.apple.driver.AppleIISController", "com.apple.driver.AppleM2ScalerCSCDriver", "com.apple.driver.AppleMobileFileIntegrity", "com.apple.driver.ApplePMGR", "com.apple.driver.IODARTFamily", "com.apple.filesystems.apfs", "com.apple.iokit.CoreAnalyticsFamily", "com.apple.iokit.IOAVFamily", "com.apple.iokit.IOAudio2Family", "com.apple.iokit.IOCECFamily", "com.apple.iokit.IOCryptoAcceleratorFamily", "com.apple.iokit.IOGPUFamily", "com.apple.iokit.IOHDCPFamily", "com.apple.iokit.IOMobileGraphicsFamily", "com.apple.iokit.IOReportFamily", "com.apple.iokit.IOSlowAdaptiveClockingFamily", "com.apple.iokit.IOStorageFamily", "com.apple.iokit.IOSurface", "com.apple.kec.Libm", "com.apple.kec.corecrypto", "com.apple.kext.AppleMatch", "com.apple.kext.CoreTrust", "com.apple.security.AppleImage4", "com.apple.security.Image4", "com.apple.security.sandbox", "com.apple.iokit.IOHIDFamily", "com.apple.iokit.IOUSBHostFamily", "com.apple.driver.usb.AppleUSBXHCI", "com.apple.driver.usb.AppleUSBHostPlatformProperties", "com.apple.driver.AppleUSBHostMergeProperties", "com.apple.driver.usb.AppleUSBHostCompositeDevice", "com.apple.driver.usb.AppleUSBHub", "com.apple.driver.usb.IOUSBHostHIDDevice", "com.apple.iokit.IOUSBMassStorageDriver", "com.apple.iokit.IOSCSIArchitectureModelFamily", "com.apple.iokit.IOSCSIBlockCommandsDevice", "com.apple.filesystems.lifs", "!com.apple.driver.AppleOnboardSerial", "!com.apple.driver.AppleSMC"]

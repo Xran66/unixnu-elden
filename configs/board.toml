@@ -293,6 +293,9 @@ archives = [
   "build-elden-buttons-audio-24b156.py",
   # Builds build/adreno830/libEldenAdreno830Metal.a (generic A830 core + Elden board glue).
   "build-elden-adreno830.py",
+  # Symbol-bearing RELEASE comparison kernel read by the prelink step (--fileset-reference);
+  # same position as UniXNU-sheng's iPadOS 27 archives.
+  "build-fileset-release-reference.py --tree . --lto",
 ]
 
 [os_overrides."ipados-27.2.1-24B156".kernel.prelink]
