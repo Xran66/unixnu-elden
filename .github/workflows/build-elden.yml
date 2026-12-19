@@ -735,6 +735,59 @@ jobs:
           print('prelink OK: missing=0 stubbed=5; UUID bound:', uuid)
           PY
 
+      # FULL-FEATURES-24B156: assemble the userspace Metal addon and the owner
+      # trust cache. The GPU bundle is the artifact of the gpu-metal job; the
+      # trust caches are Apple's own (fetched by HTTP range, so a seed-cache hit
+      # with a stubbed IPSW still works). Only the plugin's CDHash is added to a
+      # new owner module; the original Apple modules stay byte-for-byte.
+      - name: "Build GPU addon + owner trust cache (FULL-FEATURES-24B156)"
+        env:
+          INPUTS_TOKEN: ${{ secrets.INPUTS_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p gpu-addon-build
+          # 1) Download the latest gpu-metal-bundle artifact (curl -L: API 302 ->
+          #    blob rejects Accept:application/vnd.github+json with 415).
+          ART=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
+            | python3 -c "import sys,json; a=json.load(sys.stdin)['artifacts']; m=[x for x in a if x['name']=='gpu-metal-bundle' and x['status']!='expired']; print(m[0]['id'] if m else '')")
+          test -n "$ART" || { echo "no gpu-metal-bundle artifact found"; exit 1; }
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/$ART/zip" \
+            -o gpu-addon-build/gpu.zip
+          (cd gpu-addon-build && unzip -o -q gpu.zip)
+          test -f gpu-addon-build/NativeAdrenoMetal.bundle/NativeAdrenoMetal
+          test -f gpu-addon-build/trust.json
+          # 2) Pack the bundle into the NGPUADD2 addon the kernel installs at boot.
+          ADRENO_PLUGIN_DIR="$GITHUB_WORKSPACE/gpu-addon-build" \
+            python3 unixnu/scripts/make-gpu-addon.py --no-daemon \
+            "$GITHUB_WORKSPACE/gpu-addon-build/system.gpuaddon"
+          test "$(head -c8 gpu-addon-build/system.gpuaddon)" = "NGPUADD2"
+          # 3) Fetch the two Apple trust caches via HTTP range (no full IPSW needed).
+          cd "$GITHUB_WORKSPACE/unixnu"
+          ./unixnu ipsw fetch StaticTrustCache "Cryptex1,SystemTrustCache" \
+            --os ipados-27.2.1-24B156 \
+            -D "$GITHUB_WORKSPACE/artifacts/24b156/home/board" \
+            --ipsw "$(python3 -c "import tomllib;print(tomllib.load(open('$GITHUB_WORKSPACE/src/xnu-patches/unixnu-harness/profiles/os/ipados-27.2.1-24B156/profile.toml','rb'))['ipsw']['url'])")" \
+            2>&1 | tee "$GITHUB_WORKSPACE/trust-fetch.log"
+          # The two components resolve to 141-09779-225 (static) and 141-08790-235 (system).
+          # Search the whole workspace: the extracted cache lands under UNIXNU_OUT/ipsw/24B156.
+          STATIC=$(find "$GITHUB_WORKSPACE" -name "141-09779-225*.trustcache" | head -1 || true)
+          SYSTEM=$(find "$GITHUB_WORKSPACE" -name "141-08790-235*.trustcache" | head -1 || true)
+          test -f "$STATIC" && test -f "$SYSTEM" || { echo "trust caches not fetched"; find "$GITHUB_WORKSPACE" -name "*.trustcache" | head -20; exit 1; }
+          python3 scripts/bundle-ipsw-trust.py "$GITHUB_WORKSPACE/gpu-addon-build/base.bundle" "$STATIC" "$SYSTEM"
+          # 4) Append an owner module carrying the plugin + Turnip CDHash.
+          CDHASH=$(python3 -c "import json;print(json.load(open('$GITHUB_WORKSPACE/gpu-addon-build/trust.json'))['cdhash'])")
+          TCDHASH=$(python3 -c "import json;print(json.load(open('$GITHUB_WORKSPACE/gpu-addon-build/trust.json'))['turnip_cdhash'])")
+          python3 scripts/trust-append-module.py \
+            "$GITHUB_WORKSPACE/gpu-addon-build/base.bundle" \
+            "$GITHUB_WORKSPACE/gpu-addon-build/owner-trust.bundle" \
+            "$CDHASH" "$TCDHASH"
+          ls -la "$GITHUB_WORKSPACE/gpu-addon-build/system.gpuaddon" "$GITHUB_WORKSPACE/gpu-addon-build/owner-trust.bundle"
+          sha256sum "$GITHUB_WORKSPACE/gpu-addon-build/system.gpuaddon" "$GITHUB_WORKSPACE/gpu-addon-build/owner-trust.bundle"
+
       - name: "Build boot payload (FAT32 ELDENRAM: kernel + ADT + seed + root policies)"
         run: |
           set -euo pipefail
@@ -749,6 +802,8 @@ jobs:
             --kernel "$KWORK/kernel/kernel.macho" \
             --data-ramdisk "$GITHUB_WORKSPACE/data-seed-120g.dbr" \
             --unique-chip-id "$UNIQUE_CHIP_ID" \
+            --gpu-addon "$GITHUB_WORKSPACE/gpu-addon-build/system.gpuaddon" \
+            --owner-trust-cache "$GITHUB_WORKSPACE/gpu-addon-build/owner-trust.bundle" \
             --local-module "ArmCpu=$GITHUB_WORKSPACE/src/drivers/armcpu" \
             --local-module "ShengUfs=$GITHUB_WORKSPACE/src/drivers/ufs" \
             --local-module "ArmDTPlatform=$GITHUB_WORKSPACE/src/drivers/battery/ArmDTPlatform" \
@@ -758,6 +813,13 @@ jobs:
             2>&1 | tee "$GITHUB_WORKSPACE/payload-build.log"
           ls -la "$KWORK/payload"
           cat "$KWORK/payload/payload.json"
+          python3 - "$KWORK/payload/payload.json" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          assert r['gpu_addon_sha256'], 'GPU addon not embedded in payload'
+          assert r['trust_cache_sha256'], 'owner trust cache not embedded in payload'
+          print('full-feature payload OK:', 'gpuaddon', r['gpu_addon_sha256'][:16], 'trust', r['trust_cache_sha256'][:16])
+          PY
 
       - name: Build SHNGROOT v2 userdata image
         if: ${{ steps.seed-cache.outputs.cache-hit != 'true' || inputs.userdata == 'true' }}

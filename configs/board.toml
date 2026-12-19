@@ -205,6 +205,9 @@ size_mib = 192
 # Arrays replace the inherited value: keep the base arguments. elden-gop-console=1
 # routes the console to the inherited GOP framebuffer (elden-gop-console.patch);
 # -enable_kprintf_spam opens the kprintf gate so early output and panics show.
+# FULL-FEATURES-24B156: the fork's R42 device-verified hardware flag set. Every
+# driver below is compiled into this kernel (55-kext fileset + FairPlayIOKit) and is
+# boot-arg gated; enabling them is what turns the bring-up image into a usable tablet.
 kernel_args = [
   "-v",
   "serial=3",
@@ -213,41 +216,111 @@ kernel_args = [
   "-no_slto_panic",
   "elden-gop-console=1",
   "-enable_kprintf_spam",
-  # Native-only kernel: no AppleImage4/AMFI kexts yet (prelink pending).
-  "elden-skip-trustcache=1",
+  # A real owner trust cache is now in the payload (IPSW static/system caches +
+  # the GPU bundle's owner CDHash); the bring-up skip is gone.
   # Prelinked fileset: adjacent segments with different protections share a
   # 64 KiB contiguous-hint block; arm_vm_init.c:1107 asserts on re-hinting.
   "use_contiguous_hint=0",
-  # Storage (stage 6): bsd_init starts SourceStorage, which loads IOStorageFamily/APFS,
-  # authenticates the root policies and starts NativeUfs on LUN 0 "userdata".
+  # Storage: SourceStorage loads IOStorageFamily/APFS, authenticates the root
+  # policies and starts NativeUfs on LUN 0 "userdata".
   "native-source-storage=1",
   "native-ufs-root=1",
   "native-ufs-lun=0",
-  # elden-24b156-usb-console.patch (device-verified 2026-11-20): polled USB CDC
-  # console 1209:7004 "ELDEN-XNU" from arm_init (host: scripts/elden-usb-control.py
-  # capture); feed the firmware's Gunyah handoff watchdog, then PSCI
-  # SYSTEM_RESET2 to fastboot 180 s after arm_init; on panic send the ring and
-  # paniclog over USB, then reset to fastboot.
+  # USB CDC console from arm_init + Gunyah watchdog feeding + PSCI reset-to-fastboot.
   "elden-usb-early=1",
-  # Read-only USB/SMMU state probe, see elden_usb_probe.c; remove for normal boots.
   "elden-wdog-keepalive=1",
   "autoreset=180",
   "elden-panic-fastboot=1",
-  # 12+256 reference unit (userdata shrunk by prior darwin partitions): SHNGROOT 15.14 GiB,
-  # data_gib=120, data_first_lba=10009658, log-reserve=0 (tools/calc_sku_layout.py).
-  # First-install boot: data-reset=1 initializes the persistent SHNGDATA tail once; remove it
-  # for subsequent boots (keep native-source-storage/native-ufs-root/data-persist=2/data-fua=1/log-reserve=0).
+  # 12+256 reference unit: SHNGROOT 15.14 GiB, data_gib=120, data_first_lba=10009658.
+  # data-reset=1 is FIRST-INSTALL ONLY (initializes the persistent SHNGDATA tail once);
+  # remove it for subsequent boots.
   "data-persist=2",
   "data-fua=1",
   "log-reserve=0",
   "data-reset=1",
+  # --- GPU / Adreno 830 Metal (system KMD + userspace addon) ---
+  "elden-persist-probe=2",
+  "elden-a830-metal=232",
+  "elden-a830-system=232",
+  "gpu-addon=1",
+  "elden-wallpaper-class-d=1",
+  "fb-gpu=1",
+  "elden-flip=1",
+  "early-retire=0",
+  "vsync=120",
+  "elden-direct-flip=2",
+  # --- Display / panel / backlight ---
+  "elden-dsi-sleep=2",
+  "elden-a830-pwr=11",
+  # --- Input / sensors / audio / video / radios (boot-arg gated drivers) ---
+  "elden-touch=11",
+  "wifi=3",
+  "batt=3",
+  "elden-btns=2",
+  "sns=1",
+  "iris=2",
+  "cpugov=3",
+  "appsync=1",
+  "elden-software-aes=1",
+  "s2idle-auto=0",
+  "elden-dp=0",
 ]
 # VROOTB01 bundle of the OS/SystemOS signed headers; DarwinBoot places it and writes
 # /chosen/memory-map/RootPolicies. Built with the kernel; never swap one without the other.
 root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
+# FULL-FEATURES-24B156: 40 device-verified signed-text fixes for the stock
+# dyld shared cache and bluetoothd (see tools/build-release.sh). Applied by the
+# arm64e native-text-fixup.patch only when the original bytes match.
+text_fixups = [
+  "dyld_shared_cache_arm64e.01,6a60dc8,3cfd0737,e9ffff17",
+  "dyld_shared_cache_arm64e.01,4160cc4,80048052,c0008052",
+  "dyld_shared_cache_arm64e.01,40df920,80048052,c0008052",
+  "dyld_shared_cache_arm64e.01,40e7308,80048052,c0008052",
+  "dyld_shared_cache_arm64e.01,4009ec0,401af594,00008052",
+  "dyld_shared_cache_arm64e.01,3fb1900,41010054,1f2003d5",
+  "dyld_shared_cache_arm64e.36,661937c,d5ca5d94,deffff17",
+  "dyld_shared_cache_arm64e.01,3f4d0e4,08060037,1f2003d5",
+  "VirtualAudio,331338,fd01f597,a0188052",
+  "dyld_shared_cache_arm64e.44,6613c40,80b55794,1f2003d5",
+  "dyld_shared_cache_arm64e.44,6613ca4,67b55794,1f2003d5",
+  "dyld_shared_cache_arm64e.11,2c72c,3f000094,c0038052",
+  "dyld_shared_cache_arm64e.38,463fd54,082141f9,081541f9",
+  "dyld_shared_cache_arm64e.42,48026cc,7f2303d5,c0035fd6",
+  "dyld_shared_cache_arm64e.13,1e8fe4,00014739,00008052",
+  "dyld_shared_cache_arm64e.13,57facc,73e21c91,73421d91",
+  "dyld_shared_cache_arm64e.13,791950,080541f9,080941f9",
+  "dyld_shared_cache_arm64e.13,79195c,081d41f9,081941f9",
+  "dyld_shared_cache_arm64e.13,5ba300,401400b5,1f2003d5",
+  "dyld_shared_cache_arm64e.13,24b850,80000054,04000014",
+  "bluetoothd,273f68,a0050034,1f2003d5",
+  "bluetoothd,4b0cb8,b4fcff17,32050014",
+  "bluetoothd,51931c,a0020034,1f2003d5",
+  "bluetoothd,4b2180,8201005420008052c0035fd61f7d3e71,0100805281f7ff1770400090106a6039",
+  "bluetoothd,4b2190,880000541f411f7161ffff5405000014,700018367f2303d56ff0f917483c00b0",
+  "bluetoothd,4b21a0,e97082120901090b,00e142f9f3a6fc17",
+  "bluetoothd,32e350,7f2303d5,8e0f0614",
+  "bluetoothd,37c1b0,09040051,e903002a",
+  "bluetoothd,32f484,e00313aa,e0031faa",
+  "bluetoothd,32f4bc,c1010054,c0010034",
+  "bluetoothd,32f578,e00313aa,e0031faa",
+  "bluetoothd,4b2168,085043b928020034,20008052c0035fd6",
+  "bluetoothd,565790,e00c0034,1f2003d5",
+  "bluetoothd,4b15c0,085043b91f411f71,20008052c0035fd6",
+  "bluetoothd,565a9c,e00c0034,1f2003d5",
+  "bluetoothd,4b2234,085043b91f411f71,20008052c0035fd6",
+  "bluetoothd,569c50,e00c0034,1f2003d5",
+  "bluetoothd,4b21c0,085043b988020034,20008052c0035fd6",
+  "bluetoothd,569f5c,e00c0034,1f2003d5",
+  "bluetoothd,4d1e18,94020034,140e0034",
+]
 
 [os_overrides."ipados-27.2.1-24B156".payload.adt]
 packed_data_ramdisk = true
+# FULL-FEATURES-24B156: let DarwinBoot fill the excluded-gap and outside-bank
+# tables and let the kernel adopt the remaining ~12 GiB of fragmented RAM.
+owned_memory_excluded_ranges = 64
+loader_inputs = true
+owned_memory_outside_ranges = 64
 
 [os_overrides."ipados-27.2.1-24B156".userdata]
 # LUN 0 userdata partition measured on the 12+256 TB322FC (GPT: 5972392..41467898, 135.40 GiB):
@@ -266,6 +339,60 @@ vmm-present = 1
 # Absent, ml_unsafe_kernel_text() asserts at machine_routines.c:3379 from
 # sdt_init in bsd_init (device 2026-11-19 23:17).
 kernel-ctrr-to-be-enabled = 0
+# FULL-FEATURES-24B156: board properties the boot-arg gated drivers read from
+# /chosen (mirrors tools/build-release.sh --chosen-u32).
+elden-btns = 2
+elden-audio = 3
+elden-audio-vol-max = 960
+elden-audio-ceil = 6
+elden-mic = 2
+elden-sns = 2
+elden-haptics = 2
+elden-dsi-sleep = 2
+elden-a830-pwr = 11
+elden-bt = 4
+elden-usb-host = 1
+elden-cam = 0
+elden-dp = 0
+elden-sd = 0
+elden-scanout-seed-bump = 1
+elden-triple-buffer = 1
+elden-a830-dyn = 2
+elden-data-wb = 1
+elden-metal-table = 0
+
+[os_overrides."ipados-27.2.1-24B156".adt.chosen.string]
+# FULL-FEATURES-24B156: FairPlay/trustd/media helpers may see the host OS; the
+# rest stay hidden from MobileGestalt (device-verified v37 list).
+vmm-hide = "all-except:watchdogd,trustd,mobileactivationd,cameracaptured,MobileGestaltHelper,backboardd,EldenCamAssistant,replayd,videocodecd,mediaplaybackd,mediaserverd,audiomxd,coreaudiod,avconferenced,VTEncoderXPCService,VTDecoderXPCService,mediaremoted,assetsd,photolibraryd,mediaanalysisd,aned,Camera,Photos"
+
+[os_overrides."ipados-27.2.1-24B156".adt.chosen.bytes]
+housing-color = "0200000000000000010000002e2c2e00"
+
+[os_overrides."ipados-27.2.1-24B156".adt.product.u32]
+# FULL-FEATURES-24B156: /product properties for native iPadOS feature gating
+# (mirrors tools/build-release.sh --product-u32 --memory-class 7 for 12 GiB).
+udid-version = 2
+device-perf-memory-class = 7
+device-color-policy = 0
+ui-background-quality = 100
+ui-weather-quality = 100
+medusa-overlay-app-capability = 1
+ui-pip = 1
+ui-overlay-app = 1
+ui-floating-live-app = 1
+ui-pinned-app = 1
+assistant = 1
+dictation = 0
+offline-dictation = 0
+display-mirroring = 1
+
+[os_overrides."ipados-27.2.1-24B156".adt.product.string]
+graphics-featureset-class = "MTL2,2"
+graphics-featureset-fallbacks = "APPLE2"
+product-description = "iPad Pro 13-inch (M5)"
+artwork-device-idiom = "pad"
+artwork-display-gamut = "P3"
 
 [os_overrides."ipados-27.2.1-24B156".device_tree]
 source = "device:dts/elden-24b156.dts"
