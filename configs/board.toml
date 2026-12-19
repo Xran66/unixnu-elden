@@ -264,6 +264,11 @@ kernel_args = [
   "elden-btns=2",
   "sns=1",
   "iris=2",
+  # elden-vtpv=0: the VideoToolbox paravirtualization driver (EldenVideoToolboxPV)
+  # takes a PAC DA-key failure in elden_vtpv_publish+0x80 on this RELEASE
+  # chained-fixup kernel (user-client externalMethod path). Disable the paravirt
+  # video shim until its signed pointers are fixed; iris HW codec stays on.
+  "elden-vtpv=0",
   "cpugov=3",
   "appsync=1",
   "elden-software-aes=1",
