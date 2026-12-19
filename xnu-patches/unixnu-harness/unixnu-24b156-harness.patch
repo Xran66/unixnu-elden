@@ -63,7 +63,7 @@ index 2e87000..a0f0f9b 100644
      require_link_phase(output / f'{mode}-obj/RELEASE_ARM64_BCM2837', options.lto,
                         result.returncode, build_log, output / f'{mode}-build.log')
 -    stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture))"', build_log, re.M)))
-+    stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture|elden_[a-z0-9_]+|adreno830_[a-z0-9_]+|pagani_[a-z0-9_]+))"', build_log, re.M)))
++    stub_names = sorted(set(re.findall(r'^\s+"(_(?:native_[a-z0-9_]+|boot_log_[a-z0-9_]+|boot_cache_input_capture|elden_[a-z0-9_]+|adreno830_[a-z0-9_]+|pagani_[a-z0-9_]+|armcpu_[a-z0-9_]+|sm8750_[a-z0-9_]+))"', build_log, re.M)))
      if stub_names:
          (output / 'native-stubs.c').write_text(''.join(f'long {name[1:]};\n' for name in stub_names))   # the linker names carry the leading underscore
          iphoneos = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()
