@@ -306,6 +306,7 @@ jobs:
           export UNIXNU_ELDEN_AES_DONOR="$GITHUB_WORKSPACE/inputs/kernelcache/kernelcache.im4p.decompressed"
           export ELDEN_DRIVERS_DIR="$GITHUB_WORKSPACE/src/drivers"
           export ELDEN_FW_DIR="$GITHUB_WORKSPACE/inputs/firmware"
+          set +e
           ./unixnu prelink \
             --os ipados-27.2.1-24B156 \
             -D "$GITHUB_WORKSPACE/artifacts/24b156/home/board" \
@@ -317,6 +318,21 @@ jobs:
             --local-module "XnuPrelink=$GITHUB_WORKSPACE/src/kits/XnuPrelink" \
             --local-module "GopFramebuffer=$GITHUB_WORKSPACE/staged/gop-framebuffer" \
             2>&1 | tee "$GITHUB_WORKSPACE/prelink.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            F=$(ls out/elden/*/*/kernel/kernel.failed.json 2>/dev/null | head -1 || true)
+            if [ -n "$F" ]; then
+              python3 - "$F" <<'PYEOF'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          print('PRELINK-MISSING', json.dumps(d.get('missing', {}), sort_keys=True))
+          print('PRELINK-STUBBED', json.dumps(d.get('stubbed', {}), sort_keys=True))
+          print('PRELINK-STATS', json.dumps(d.get('stats', {}), sort_keys=True))
+          PYEOF
+            fi
+          fi
+          exit "$status"
 
       - name: Upload kernel binary
         if: success()
