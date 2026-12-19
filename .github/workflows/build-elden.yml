@@ -898,7 +898,7 @@ jobs:
           path: |
             UniXNU
             mu-wide
-          key: uefi-sources-v2
+          key: uefi-sources-v3
 
       - name: Fetch pinned UEFI sources
         if: ${{ steps.sources-cache.outputs.cache-hit != 'true' }}
@@ -934,13 +934,16 @@ jobs:
             printf '%-60s %s files\n' "$s" "$(find "$s" -type f 2>/dev/null | wc -l | tr -d ' ')"
           done
           cd ..
-          # MU_BASECORE pinned to microsoft/mu_basecore @cfb93724 (release/202608)
-          git_fetch mu-wide/MU_BASECORE https://github.com/microsoft/mu_basecore.git cfb93724a06ff86ff5ba971413368a7809ee42a5
+          # mu-wide pins MU_BASECORE to microsoft/mu_basecore @3609e51f (the tree whose
+          # CryptoPkg/Library/BaseCryptLibOnProtocolPpi ships DxeCryptLib.inf that the
+          # PakalaPak data file requires). Keep the submodule pin.
+          echo "MU_BASECORE @ $(git -C mu-wide/MU_BASECORE rev-parse --short HEAD)"
           for a in 1 2 3; do
             if git -C mu-wide/MU_BASECORE -c http.sslBackend=openssl submodule update --init --recursive --quiet; then break; fi
             echo "mu_basecore submodule retry $a"; sleep 6
           done
           ls -la mu-wide/MU_BASECORE/BaseTools/Source/C/BrotliCompress/brotli/c/common/constants.h
+          ls -la mu-wide/MU_BASECORE/CryptoPkg/Library/BaseCryptLibOnProtocolPpi/DxeCryptLib.inf
 
       - name: Save UEFI sources cache
         if: success() && steps.sources-cache.outputs.cache-hit != 'true'
@@ -949,7 +952,7 @@ jobs:
           path: |
             UniXNU
             mu-wide
-          key: uefi-sources-v2
+          key: uefi-sources-v3
 
       - name: Download Mu CryptoDriver binaries (cache miss)
         if: steps.crypto-cache.outputs.cache-hit != 'true'
