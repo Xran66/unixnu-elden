@@ -219,3 +219,5 @@ elden-24b156-r41-compositor-prime.patch
 
 # On-device sapd / AMSMescal + PAT fast-fail dylib injection (13 allowlisted Weather/AppStore/Stocks procs)
 elden-24b156-mescal-inject.patch
+# Fix early IOKit data abort on synthesized ADT: IODTGetCellCounts(NULL) when a ranges node has no parent.
+elden-24b156-iodt-null-parent.patch

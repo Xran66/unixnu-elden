@@ -1,0 +1,20 @@
+--- a/iokit/Kernel/IODeviceTreeSupport.cpp
++++ b/iokit/Kernel/IODeviceTreeSupport.cpp
+@@ -1201,6 +1201,13 @@
+ IODTGetCellCounts( IORegistryEntry * regEntry,
+     UInt32 * sizeCount, UInt32 * addressCount)
+ {
++	// Elden: the UniXNU ADT is synthesized from a source DTS, not a live
++	// firmware tree. A node carrying "ranges" can have no parent in the
++	// IOKit registry plane (copyParentEntry() returns NULL); XNU then
++	// dereferences it in GetUInt32() and takes an early data abort at
++	// IODTGetCellCounts+0x34 (x0 == NULL). Fall back to the default cell
++	// counts used by the stock kernel when the property is absent.
++	if (NULL == regEntry) {
++		*sizeCount = 1;
++		*addressCount = 2;
++		return;
++	}
+ 	if (!GetUInt32( regEntry, gIODTSizeCellKey, sizeCount)) {
+ 		*sizeCount = 1;
+ 	}
