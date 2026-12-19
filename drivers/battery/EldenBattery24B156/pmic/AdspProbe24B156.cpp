@@ -409,6 +409,43 @@ int authenticateHeader(Image &image, uint32_t pas, uint64_t base)
     return 0;
 }
 
+// Copy firmware bytes to a destination the MDT decides, which is only as aligned as the ELF segment's
+// virtual address: qcom_mdt_place() returns s->address - base, and Qualcomm's segments are commonly
+// 4-byte aligned (e.g. 0x...5c). XNU's memcpy/bzero use 16-byte ldp/stp pairs and take an alignment
+// data abort (ESR 0x96000061, pc in memcpy) on such a destination, so copy in pointer-size words and
+// finish the head and tail byte by byte.
+static void copyUnaligned(uint8_t *to, const uint8_t *from, size_t n)
+{
+    while (n && (reinterpret_cast<uintptr_t>(to) & (sizeof(uintptr_t) - 1))) {
+        *to++ = *from++;
+        --n;
+    }
+    while (n >= sizeof(uintptr_t)) {
+        uintptr_t word;
+        __builtin_memcpy(&word, from, sizeof(word));
+        __builtin_memcpy(to, &word, sizeof(word));
+        to += sizeof(word);
+        from += sizeof(word);
+        n -= sizeof(word);
+    }
+    while (n--) *to++ = *from++;
+}
+
+static void zeroUnaligned(uint8_t *to, size_t n)
+{
+    while (n && (reinterpret_cast<uintptr_t>(to) & (sizeof(uintptr_t) - 1))) {
+        *to++ = 0;
+        --n;
+    }
+    while (n >= sizeof(uintptr_t)) {
+        const uintptr_t word = 0;
+        __builtin_memcpy(to, &word, sizeof(word));
+        to += sizeof(word);
+        n -= sizeof(word);
+    }
+    while (n--) *to++ = 0;
+}
+
 int loadSegments(Image &image, uint64_t base, uint64_t size)
 {
     Window region = {};
@@ -425,10 +462,10 @@ int loadSegments(Image &image, uint64_t base, uint64_t size)
         for (uint64_t done = 0; !rc && done < s.file_size;) {
             const size_t n = (s.file_size - done) < kChunk ? (size_t)(s.file_size - done) : kChunk;
             if (sheng_fw_read(image.file, s.file_offset + done, bounce, n)) { rc = -5; break; }
-            memcpy(to + done, bounce, n);
+            copyUnaligned(to + done, bounce, n);
             done += n;
         }
-        if (!rc && s.memory_size > s.file_size) bzero(to + s.file_size, (size_t)(s.memory_size - s.file_size));
+        if (!rc && s.memory_size > s.file_size) zeroUnaligned(to + s.file_size, (size_t)(s.memory_size - s.file_size));
     }
     __asm__ volatile("dsb sy" ::: "memory");
     if (bounce) IOFreeData(bounce, kChunk);

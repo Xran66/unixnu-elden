@@ -32,6 +32,42 @@
 #include "EldenIrisRegs.h"
 #include "EldenIrisVfs.h"
 
+// Qualcomm MDT segments land at the ELF virtual address minus the region base (qcom_mdt_place), which is
+// only as aligned as the firmware itself: 4-byte alignment is common. XNU's memcpy/memset move 16 bytes per
+// ldp/stp and take an alignment data abort (ESR 0x96000061, pc inside memcpy) on such a destination, so the
+// firmware loaders copy in pointer-size words and finish the head and tail byte by byte.
+static void copyUnaligned(uint8_t *to, const uint8_t *from, size_t n)
+{
+    while (n && (reinterpret_cast<uintptr_t>(to) & (sizeof(uintptr_t) - 1))) {
+        *to++ = *from++;
+        --n;
+    }
+    while (n >= sizeof(uintptr_t)) {
+        uintptr_t word;
+        __builtin_memcpy(&word, from, sizeof(word));
+        __builtin_memcpy(to, &word, sizeof(word));
+        to += sizeof(word);
+        from += sizeof(word);
+        n -= sizeof(word);
+    }
+    while (n--) *to++ = *from++;
+}
+
+static void zeroUnaligned(uint8_t *to, size_t n)
+{
+    while (n && (reinterpret_cast<uintptr_t>(to) & (sizeof(uintptr_t) - 1))) {
+        *to++ = 0;
+        --n;
+    }
+    while (n >= sizeof(uintptr_t)) {
+        const uintptr_t word = 0;
+        __builtin_memcpy(to, &word, sizeof(word));
+        to += sizeof(word);
+        n -= sizeof(word);
+    }
+    while (n--) *to++ = 0;
+}
+
 extern "C" {
 #include "QcomMdt.h"
 #include "EldenMm0Arbiter.h"
@@ -1627,12 +1663,16 @@ static int irisLoadFirmware(IrisCtx *c)
             copyErr = -71;
             break;
         }
+        // qcom_mdt_place() returns the ELF segment's virtual address minus the region base, which is only
+        // as aligned as the firmware: Qualcomm segments are commonly 4-byte aligned. XNU's memcpy/memset
+        // use 16-byte ldp/stp and take an alignment data abort on such a destination (the same fault the
+        // ADSP loader hit), so copy in pointer-size words and finish head and tail byte by byte.
         uint8_t *dst = reinterpret_cast<uint8_t *>(fwWin.va + off);
         if (mdt->segment[i].file_size)
-            memcpy(dst, fwBuf + mdt->segment[i].file_offset, (size_t)mdt->segment[i].file_size);
+            copyUnaligned(dst, fwBuf + mdt->segment[i].file_offset, (size_t)mdt->segment[i].file_size);
         if (mdt->segment[i].memory_size > mdt->segment[i].file_size)
-            memset(dst + mdt->segment[i].file_size, 0,
-                   (size_t)(mdt->segment[i].memory_size - mdt->segment[i].file_size));
+            zeroUnaligned(dst + mdt->segment[i].file_size,
+                          (size_t)(mdt->segment[i].memory_size - mdt->segment[i].file_size));
     }
     __asm__ volatile("dsb sy" ::: "memory");
     fwWin.unmap();
