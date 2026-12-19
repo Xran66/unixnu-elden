@@ -245,6 +245,11 @@ jobs:
           #                 commit e893717730 (build_wifi_runtime.py reads it with `git show`).
           git clone --quiet https://github.com/jerry-2009/UNIXNU_elden.git wifi-tools
           git clone --quiet https://github.com/UniXNU/UniXNU-sheng.git elden-board
+          # BOARD commit e893717730 is dangling from main (not fetched by a plain
+          # clone) but is still fetchable by sha; fetch it so `git show BOARD:path`
+          # in build_wifi_runtime.py resolves scripts/build-ath12k-wifi.py.
+          git -C elden-board fetch --quiet origin e8937177309d88c93b305a57bad147fd5fac8a86
+          git -C elden-board cat-file -e e8937177309d88c93b305a57bad147fd5fac8a86^{commit}
           # Use the tools repository's builder so ROOT/parents[1] resolves its own dependencies.
           python3 wifi-tools/tools/build_wifi_runtime.py \
             --component-repository "$GITHUB_WORKSPACE/ath12k-component" \
