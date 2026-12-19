@@ -209,11 +209,6 @@ size_mib = 192
 # driver below is compiled into this kernel (55-kext fileset + FairPlayIOKit) and is
 # boot-arg gated; enabling them is what turns the bring-up image into a usable tablet.
 kernel_args = [
-  # cpus=1: the 8-core SMP bring-up hits an early IOKit data abort (same
-  # address on both bring-up and full-feature payloads, all 7 secondary CPUs
-  # fail cpu_signal ret=5). Boot single-CPU first, then widen after SMP is
-  # diagnosed separately. XNU accepts cpus=N with the boot CPU enabled.
-  "cpus=1",
   "-v",
   "serial=3",
   "debug=0x14e",
