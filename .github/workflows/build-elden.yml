@@ -980,7 +980,12 @@ jobs:
           done
           python3 -m pip install --quiet -r mu-wide/MU_BASECORE/pip-requirements.txt || \
             python3 -m pip install --quiet edk2-pytool-library edk2-pytool-extensions antlr4-python3-runtime==4.13.2
-          make -C mu-wide/MU_BASECORE/BaseTools/Source/C -j"$(sysctl -n hw.ncpu)" 2>&1 | tail -5
+          if ! make -C mu-wide/MU_BASECORE/BaseTools/Source/C -j"$(sysctl -n hw.ncpu)" > "$GITHUB_WORKSPACE/basetools.log" 2>&1; then
+            echo "== BaseTools make failed; tail of basetools.log =="
+            tail -80 "$GITHUB_WORKSPACE/basetools.log"
+            exit 1
+          fi
+          tail -3 "$GITHUB_WORKSPACE/basetools.log"
           python3 src/uefi/scripts/build_direct_edk2.py \
             --target DEBUG --toolchain "$TC" --crypto-path "$GITHUB_WORKSPACE/crypto" \
             --jobs "$(sysctl -n hw.ncpu)" --define ELDEN_PHASE2=1 \
@@ -1074,4 +1079,5 @@ jobs:
           path: |
             uefi-build.log
             ram-build.log
+            basetools.log
           if-no-files-found: ignore
