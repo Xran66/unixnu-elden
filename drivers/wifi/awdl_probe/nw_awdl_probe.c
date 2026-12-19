@@ -1518,7 +1518,7 @@ void nw_awdl_probe_step(struct ieee80211_hw *hw)
 		p->pm.susp_mask = 0u;
 		p->pm.dark_screen = 0u;
 		p->pm.busy = 0u;
-		p->pm.deadline = 0u;
+		p->deadline = 0u;
 		nw_awdl_probe_busy = 0u;
 		lx_log(6, "ELDEN-AWDL-PROBE: AWDL-OFF rx=%u tx=%u", p->rx_data, p->tx_ok);
 		return;
